@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -10,6 +10,7 @@ from statistics import fmean
 
 from chess_analyzer.config import InsightsConfig
 from chess_analyzer.models import AnalyzedMove, Classification, MateEvent, Side
+from chess_analyzer.openings import find_opening
 from chess_analyzer.player_games import NAME_HEADERS, ReviewedGame, sides_played
 from chess_analyzer.statistics import summarize_player
 
@@ -63,6 +64,16 @@ class MoveGroup:
 
 
 @dataclass(frozen=True, slots=True)
+class OpeningRecord:
+    """How one opening went when played from one side."""
+
+    name: str  # without variations, which would leave too few games in each
+    side: Side
+    record: SideRecord
+    opening_loss: float | None  # winning chances lost per move during the opening phase
+
+
+@dataclass(frozen=True, slots=True)
 class CostlyMove:
     review_id: int
     white: str
@@ -79,6 +90,7 @@ class Insights:
     weakest_phase: Phase | None  # None until there are enough moves to compare
     pieces: Mapping[Piece, MoveGroup]
     mates: Mapping[MateEvent, int]
+    openings: tuple[OpeningRecord, ...]
     costliest_moves: tuple[CostlyMove, ...]
 
 
@@ -112,6 +124,7 @@ def find_insights(
         weakest_phase=_weakest(phases, config.min_moves),
         pieces={piece: _summarize(moves) for piece, moves in by_piece.items()},
         mates={event: mates[event] for event in MateEvent},
+        openings=_opening_records(games, names, config),
         costliest_moves=tuple(errors[: config.costliest_moves]),
     )
 
@@ -142,6 +155,35 @@ def _weakest(phases: Mapping[Phase, MoveGroup], min_moves: int) -> Phase | None:
     if len(comparable) < 2:
         return None
     return max(comparable, key=lambda phase: comparable[phase].average_loss)
+
+
+def _opening_records(
+    games: Iterable[ReviewedGame], names: Collection[str], config: InsightsConfig
+) -> tuple[OpeningRecord, ...]:
+    groups = defaultdict(list)
+    for game in games:
+        if opening := find_opening(game.analysis):
+            for side in sides_played(game.analysis.headers, names):
+                groups[opening.family, side].append(game)
+
+    records = []
+    for (name, side), played in groups.items():
+        losses = [
+            move.win_probability_loss
+            for game in played
+            for move in game.analysis.moves
+            if move.side is side and find_phase(move, config) is Phase.OPENING
+        ]
+        records.append(
+            OpeningRecord(
+                name=name,
+                side=side,
+                record=_side_record(played, names, side),
+                opening_loss=fmean(losses) if losses else None,
+            )
+        )
+    records.sort(key=lambda item: (-item.record.games, item.name, item.side))
+    return tuple(records[: config.openings])
 
 
 def _side_record(games: Iterable[ReviewedGame], names: Collection[str], side: Side) -> SideRecord:

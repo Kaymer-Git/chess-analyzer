@@ -90,6 +90,8 @@ def test_reviews_are_saved_and_reused(client, store):
     saved = client.get(f"/api/reviews/{review_id}").json()
     assert saved["moves"] == [event["move"] for event in first if event["type"] == "move"]
     assert saved["players"] == first[-1]["players"]
+    assert saved["opening"] == first[-1]["opening"]
+    assert saved["opening"]["name"] == "King's Pawn Game"
 
     # The engine is broken here, so this can only succeed from the saved review.
     assert events(make_client(store, Broken()).post("/api/analysis", json=request)) == first

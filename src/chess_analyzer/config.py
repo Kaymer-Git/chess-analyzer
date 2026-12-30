@@ -113,6 +113,7 @@ class InsightsConfig:
     endgame_pieces: int = 6  # the endgame starts at this few
     min_moves: int = 20  # needed in a phase before calling it a weakness
     costliest_moves: int = 10  # how many to list
+    openings: int = 10  # how many to list, most played first
 
     def __post_init__(self) -> None:
         for item in fields(self):

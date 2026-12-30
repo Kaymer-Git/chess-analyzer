@@ -108,7 +108,7 @@ async function analyse(pgn, game, signal) {
       addMove(event.move);
     } else if (event.type === "done") {
       finished = true;
-      finish(event.players);
+      finish(event);
       if (event.warning) showError(event.warning);
       setLink(event.review_id);
       refreshHistory();
@@ -128,17 +128,18 @@ async function openReview({ id, ply }) {
     state.moves = review.moves;
     review.moves.forEach((move) => moveList.add(move));
     graph.render(state.moves, state.total);
-    finish(review.players);
+    finish(review);
     goTo(ply);
   } catch (error) {
     if (!signal.aborted) showError(error.message);
   }
 }
 
-function finish(players) {
+function finish({ players, opening }) {
   $("progress").hidden = true;
   renderSummary($("summary"), players, state.headers);
   $("summary").hidden = false;
+  $("opening").textContent = opening ? `${opening.eco} ${opening.name}` : "";
 }
 
 /** Point the address bar at a review, so refreshing or sharing the link reopens it. */
@@ -174,6 +175,7 @@ function begin({ headers, initial_fen, total_moves }) {
   $("input").open = $("history").open = false;
   $("review").hidden = false;
   $("summary").hidden = true;
+  $("opening").textContent = "";
   $("progress").hidden = false;
   $("progress").max = total_moves;
   $("progress").value = 0;

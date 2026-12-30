@@ -29,6 +29,7 @@ from chess_analyzer.errors import (
 from chess_analyzer.insights import Insights, find_insights
 from chess_analyzer.models import GameAnalysis, Side
 from chess_analyzer.online import SOURCES, USER_AGENT, download_games
+from chess_analyzer.openings import find_opening
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
 from chess_analyzer.player_games import PlayerCount, collect_games, list_players
 from chess_analyzer.practice import Puzzle, find_puzzles, is_solution, puzzle_key
@@ -132,7 +133,7 @@ def create_app(
         if review is None:
             raise HTTPException(404, "This review no longer exists")
         analysis = judge.judge_game(review.game)
-        return {"id": review.id, **asdict(analysis), "players": _players(analysis)}
+        return {"id": review.id, **asdict(analysis), **_overview(analysis)}
 
     @app.delete("/api/reviews/{review_id}", status_code=204)
     def delete_review(review_id: int) -> None:
@@ -229,7 +230,7 @@ def _replay(review_id: int, analysis: GameAnalysis) -> Generator[dict[str, Any],
     yield _start_event(analysis.headers, analysis.initial_fen, len(analysis.moves))
     for move in analysis.moves:
         yield {"type": "move", "move": asdict(move)}
-    yield {"type": "done", "players": _players(analysis), "review_id": review_id}
+    yield {"type": "done", **_overview(analysis), "review_id": review_id}
 
 
 def _analyze_and_save(
@@ -250,7 +251,7 @@ def _analyze_and_save(
         return
 
     analysis = build_analysis(game, moves)
-    done = {"type": "done", "players": _players(analysis), "review_id": None}
+    done = {"type": "done", **_overview(analysis), "review_id": None}
     try:
         done["review_id"] = store.save(game, settings, analysis)
     except StorageError as error:
@@ -267,5 +268,9 @@ def _start_event(headers: Mapping[str, str], initial_fen: str, total: int) -> di
     }
 
 
-def _players(analysis: GameAnalysis) -> dict[str, Any]:
-    return {side.value: asdict(summarize_player(analysis, side)) for side in Side}
+def _overview(analysis: GameAnalysis) -> dict[str, Any]:
+    opening = find_opening(analysis)
+    return {
+        "players": {side.value: asdict(summarize_player(analysis, side)) for side in Side},
+        "opening": asdict(opening) if opening else None,
+    }

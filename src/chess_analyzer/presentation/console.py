@@ -13,6 +13,7 @@ from chess_analyzer.models import (
     Score,
     Side,
 )
+from chess_analyzer.openings import find_opening
 from chess_analyzer.statistics import summarize_player
 
 STYLES = {
@@ -40,6 +41,8 @@ def print_analysis(analysis: GameAnalysis, console: Console) -> None:
     console.print(Text(title, style="bold"))
     if details:
         console.print(Text(details, style="dim"))
+    if opening := find_opening(analysis):
+        console.print(Text(f"{opening.eco} {opening.name}", style="dim"))
     console.print()
     console.print(_moves_table(analysis))
     console.print(LEGEND, style="dim", highlight=False)

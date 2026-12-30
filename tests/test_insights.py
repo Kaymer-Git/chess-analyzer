@@ -122,6 +122,21 @@ def test_phases(placement, number, expected):
     assert find_phase(JUDGE.judge(move), InsightsConfig()) is expected
 
 
+def test_groups_openings_by_family_and_side(store):
+    sicilian = '[White "{}"]\n[Black "{}"]\n[Result "{}"]\n\n1. e4 c5 2. {} *'
+    save(store, sicilian.format("Me", "X", "1-0", "Nf3"), FLAT)
+    # Another variation of it, in which White loses winning chances on move 2.
+    slip = [Score.cp(0), Score.cp(0), Score.cp(0), Score.cp(-300)]
+    save(store, sicilian.format("Me", "X", "0-1", "Nc3"), slip)
+    save(store, sicilian.format("X", "Me", "0-1", "Nf3"), FLAT)
+
+    white, black = report(store, "Me").openings
+    assert (white.name, white.side) == ("Sicilian Defense", Side.WHITE)
+    assert (white.record.games, white.record.wins, white.record.losses) == (2, 1, 1)
+    assert white.opening_loss == pytest.approx(25.1 / 4, abs=0.1)
+    assert (black.side, black.record.wins, black.opening_loss) == (Side.BLACK, 1, 0)
+
+
 def test_lists_players_by_frequency_without_unknowns(store):
     save(store, WIN, FLAT)
     save(store, WIN.replace('"X"', '"?"'), FLAT)

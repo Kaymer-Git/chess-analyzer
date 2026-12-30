@@ -11,6 +11,7 @@ import chess
 from chess_analyzer.config import AppConfig
 from chess_analyzer.insights import Phase, find_phase
 from chess_analyzer.models import AnalyzedMove, Classification, EvaluatedMove, MoveNotation, Side
+from chess_analyzer.openings import position_key
 from chess_analyzer.player_games import NAME_HEADERS, ReviewedGame, sides_played
 
 
@@ -80,8 +81,7 @@ def find_puzzles(
 
 def puzzle_key(move: EvaluatedMove) -> str:
     """Identifies a mistake: the position, without its move counters, and the move."""
-    position = " ".join(move.fen_before.split()[:4])
-    return f"{position} {move.played.uci}"
+    return f"{position_key(move.fen_before)} {move.played.uci}"
 
 
 def is_solution(tried: AnalyzedMove) -> bool:

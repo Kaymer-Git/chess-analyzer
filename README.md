@@ -44,8 +44,8 @@ username is sent to the site, and no login is needed. Chess960 and other variant
 are left out.
 
 The **Insights** page looks for patterns across your saved reviews. Tick the
-names you play under to see your results and accuracy with each colour, how much
-you lose per phase and per piece, and your costliest moves, each linked to its
+names you play under to see your results and accuracy with each colour and
+opening, how much you lose per phase and per piece, and your costliest moves, each linked to its
 position. A game reviewed at several depths counts once, at the deepest.
 
 The **Practise** page turns your own mistakes and blunders into puzzles. Drag a
@@ -115,6 +115,7 @@ src/chess_analyzer/
   statistics.py     Per-player totals
   online.py         Downloads from Lichess and Chess.com; GameSource interface
   player_games.py   Finds one person's games among saved reviews
+  openings.py       Opening names, looked up by position in openings.tsv
   insights.py       Patterns across those games
   practice.py       Puzzles from those games
   serialization.py  Evaluated game <-> plain JSON data
@@ -140,3 +141,8 @@ Where to extend:
   `create_classifier()`.
 - **Another chess site**: implement `GameSource` and add it to `SOURCES`.
 - **Different engine or a cache**: implement `PositionEvaluator`.
+
+## Credits
+
+Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
+(CC0). `tools/build_openings.py` rebuilds the bundled list.

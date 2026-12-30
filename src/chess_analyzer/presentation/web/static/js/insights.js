@@ -39,6 +39,7 @@ function sections(insights) {
     section("Overview", el("p", {}, headline(insights)), sidesTable(insights.sides)),
     section("By game phase", groupTable("Phase", insights.phases), el("p", { className: "soft" },
       ERROR_TAGS.map((tag) => `${TAGS[tag].symbol} ${TAGS[tag].label.toLowerCase()}`).join(", "))),
+    section("By opening", ...openings(insights.openings)),
     section("By piece moved", groupTable("Piece", insights.pieces)),
     section("Costliest moves", costliest(insights.costliest_moves)),
   ];
@@ -72,6 +73,21 @@ function groupTable(name, groups) {
     capitalize(key), group.moves, group.moves ? lossBar(group.average_loss, largest) : "–",
     percent(group.accuracy), ...ERROR_TAGS.map((tag) => group.errors[tag]),
   ]));
+}
+
+function openings(records) {
+  if (!records.length) return [el("p", { className: "soft" }, "None of these games reached a named opening.")];
+  const largest = Math.max(...records.map(({ opening_loss }) => opening_loss ?? 0));
+  const rows = records.map(({ name, side, record, opening_loss }) => [
+    `${name} (${side === "white" ? "White" : "Black"})`,
+    record.games, record.wins, record.draws, record.losses, percent(record.accuracy),
+    opening_loss === null ? "–" : lossBar(opening_loss, largest),
+  ]);
+  return [
+    table(["Opening", "Games", "Won", "Drawn", "Lost", "Accuracy", "Points lost per opening move"], rows),
+    el("p", { className: "soft" }, "Your most played openings, by the colour you had. "
+      + "Accuracy covers the whole game; the last column only your moves in the opening phase."),
+  ];
 }
 
 function lossBar(loss, largest) {
