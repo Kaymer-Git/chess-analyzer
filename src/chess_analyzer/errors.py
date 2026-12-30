@@ -15,3 +15,7 @@ class PgnError(ChessAnalyzerError):
 
 class EngineError(ChessAnalyzerError):
     """The chess engine could not be started or stopped responding."""
+
+
+class StorageError(ChessAnalyzerError):
+    """Saved reviews could not be read or written."""

@@ -8,6 +8,18 @@ export async function listGames(pgn, signal) {
   return (await post("/api/games", { pgn }, signal)).json();
 }
 
+export async function listReviews() {
+  return (await checked(await fetch("/api/reviews"))).json();
+}
+
+export async function fetchReview(id, signal) {
+  return (await checked(await fetch(`/api/reviews/${id}`, { signal }))).json();
+}
+
+export async function deleteReview(id) {
+  await checked(await fetch(`/api/reviews/${id}`, { method: "DELETE" }));
+}
+
 /** Yields analysis events as the engine produces them. */
 export async function* streamAnalysis(pgn, game, signal) {
   const response = await post("/api/analysis", { pgn, game }, signal);

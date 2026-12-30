@@ -1,8 +1,11 @@
 // Holds the page state and connects the views to the server.
-import { fetchSample, listGames, streamAnalysis } from "./api.js";
+import {
+  deleteReview, fetchReview, fetchSample, listGames, listReviews, streamAnalysis,
+} from "./api.js";
 import { renderBoard } from "./board.js";
 import { el } from "./dom.js";
 import { EvaluationGraph } from "./graph.js";
+import { linkedReview, markCurrent, renderHistory, reviewLink } from "./history.js";
 import { MoveList, renderSummary, renderVerdict } from "./review.js";
 import { formatScore, whiteChances } from "./score.js";
 
@@ -98,24 +101,76 @@ async function analyse(pgn, game, signal) {
   let finished = false;
   for await (const event of streamAnalysis(pgn, game, signal)) {
     if (event.type === "start") {
+      setLink(null);
       begin(event);
     } else if (event.type === "move") {
       addMove(event.move);
     } else if (event.type === "done") {
       finished = true;
-      renderSummary($("summary"), event.players, state.headers);
-      $("summary").hidden = false;
+      finish(event.players);
+      if (event.warning) showError(event.warning);
+      setLink(event.review_id);
+      refreshHistory();
     } else if (event.type === "error") {
       throw new Error(event.message);
     }
   }
   if (!finished) throw new Error("The connection was lost before the analysis finished.");
+}
+
+/** Show a finished review from the server's store. */
+async function openReview(id) {
+  const signal = restart();
+  try {
+    const review = await fetchReview(id, signal);
+    begin({ ...review, total_moves: review.moves.length });
+    state.moves = review.moves;
+    review.moves.forEach((move) => moveList.add(move));
+    graph.render(state.moves, state.total);
+    finish(review.players);
+    goTo(0);
+  } catch (error) {
+    if (!signal.aborted) showError(error.message);
+  }
+}
+
+function finish(players) {
   $("progress").hidden = true;
+  renderSummary($("summary"), players, state.headers);
+  $("summary").hidden = false;
+}
+
+/** Point the address bar at a review, so refreshing or sharing the link reopens it. */
+function setLink(id) {
+  // replaceState, unlike setting location.hash, doesn't trigger a reload of the review.
+  history.replaceState(null, "", id === null ? location.pathname : reviewLink(id));
+  markCurrent($("history-list"));
+}
+
+async function refreshHistory() {
+  try {
+    const reviews = await listReviews();
+    renderHistory($("history-list"), reviews, removeReview);
+    $("history").hidden = reviews.length === 0;
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function removeReview(id, title) {
+  if (!confirm(`Delete the review of ${title}?`)) return;
+  try {
+    await deleteReview(id);
+    if (linkedReview() === id) setLink(null);
+  } catch (error) {
+    showError(error.message);
+  }
+  refreshHistory();
 }
 
 function begin({ headers, initial_fen, total_moves }) {
   Object.assign(state, { headers, initialFen: initial_fen, total: total_moves, moves: [] });
-  $("input").open = false;
+  $("input").open = $("history").open = false;
   $("review").hidden = false;
   $("summary").hidden = true;
   $("progress").hidden = false;
@@ -191,4 +246,13 @@ document.addEventListener("keydown", (event) => {
   action();
 });
 
+function openLinkedReview() {
+  const id = linkedReview();
+  if (id !== null) openReview(id);
+  markCurrent($("history-list"));
+}
+window.addEventListener("hashchange", openLinkedReview);
+
 showPosition();
+refreshHistory();
+openLinkedReview();

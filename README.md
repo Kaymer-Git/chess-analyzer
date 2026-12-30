@@ -27,6 +27,13 @@ game; moves appear as they are analysed. Step through with the arrow keys, or
 click the graph or move list. `F` flips the board, and the green arrow shows the
 engine's choice when a different move was played.
 
+Finished reviews are saved and listed under "Past reviews", and each has its own
+link, so refreshing the page keeps it open. Submitting a game that was already
+reviewed with the same settings opens the saved review; to analyse it afresh
+(after upgrading Stockfish, say), delete that review first. Reviews are stored in
+`~/.chess-analyzer/reviews.db` (`[storage]` in `config.toml`). The command line
+does not save.
+
 It listens only on your own computer. There are no accounts or usage limits, so
 add those before exposing it to a network (`[web]` in `config.toml`).
 
@@ -69,6 +76,8 @@ src/chess_analyzer/
   evaluation.py     Centipawn loss; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
+  serialization.py  Analysis <-> plain JSON data
+  storage.py        Saved reviews (SQLite)
   service.py        Assembles a ready analyzer from settings, for any UI
   options.py        Command-line options shared by both commands
   cli.py            Console command
@@ -85,6 +94,6 @@ Where to extend:
 - **Another interface**: call `open_analyzer()` and consume `iter_moves()`, which
   yields each move as it is analysed.
 - **Web features**: each file in `static/js` is one view (`board`, `graph`,
-  `review`); `app.js` holds the state and connects them.
+  `review`, `history`); `app.js` holds the state and connects them.
 - **Different classification** (e.g. win probability): implement `MoveClassifier`.
 - **Different engine or a cache**: implement `PositionEvaluator`.

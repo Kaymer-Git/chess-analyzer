@@ -67,11 +67,21 @@ class WebConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class StorageConfig:
+    path: str = "~/.chess-analyzer/reviews.db"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.path, str) or not self.path:
+            raise ConfigError("storage.path must be a non-empty string")
+
+
+@dataclass(frozen=True, slots=True)
 class AppConfig:
     engine: EngineConfig = field(default_factory=EngineConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
     web: WebConfig = field(default_factory=WebConfig)
+    storage: StorageConfig = field(default_factory=StorageConfig)
 
 
 _SECTIONS = {
@@ -79,6 +89,7 @@ _SECTIONS = {
     "evaluation": EvaluationConfig,
     "classification": ClassificationConfig,
     "web": WebConfig,
+    "storage": StorageConfig,
 }
 
 

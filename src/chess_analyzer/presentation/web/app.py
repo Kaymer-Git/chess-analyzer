@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import asdict
 from pathlib import Path
@@ -17,12 +17,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.types import Receive, Scope, Send
 
-from chess_analyzer.analyzer import GameAnalyzer
-from chess_analyzer.errors import ChessAnalyzerError, PgnError
+from chess_analyzer.analyzer import GameAnalyzer, build_analysis
+from chess_analyzer.errors import ChessAnalyzerError, PgnError, StorageError
 from chess_analyzer.models import GameAnalysis, Side
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
 from chess_analyzer.sample import SAMPLE_PGN
+from chess_analyzer.serialization import analysis_to_dict
 from chess_analyzer.statistics import summarize_player
+from chess_analyzer.storage import ReviewInfo, ReviewStore, SavedReview
 
 STATIC_FILES = Path(__file__).parent / "static"
 
@@ -54,12 +56,19 @@ class EventStream(StreamingResponse):
             self._events.close()
 
 
-def create_app(analyzer_factory: AnalyzerFactory) -> FastAPI:
+def create_app(
+    analyzer_factory: AnalyzerFactory, store: ReviewStore, settings: Mapping[str, Any]
+) -> FastAPI:
+    """`settings` describes how the factory's analyzers are configured."""
     app = FastAPI(title="Chess Analyzer")
 
     @app.exception_handler(PgnError)
     def report_bad_pgn(_: Request, error: PgnError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=400)
+
+    @app.exception_handler(StorageError)
+    def report_storage_failure(_: Request, error: StorageError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=500)
 
     @app.get("/api/sample")
     def sample() -> dict[str, str]:
@@ -73,7 +82,30 @@ def create_app(analyzer_factory: AnalyzerFactory) -> FastAPI:
     @app.post("/api/analysis")
     def analyze(request: AnalysisRequest) -> StreamingResponse:
         game = select_game(load_games(request.pgn), request.game)
-        return EventStream(_events(game, analyzer_factory))
+        saved = store.find(game, settings)
+        if saved is not None:
+            return EventStream(_replay(saved))
+        return EventStream(_analyze_and_save(game, analyzer_factory, store, settings))
+
+    @app.get("/api/reviews")
+    def list_reviews() -> list[ReviewInfo]:
+        return store.list()
+
+    @app.get("/api/reviews/{review_id}")
+    def get_review(review_id: int) -> dict[str, Any]:
+        review = store.get(review_id)
+        if review is None:
+            raise HTTPException(404, "This review no longer exists")
+        return {
+            "id": review.id,
+            **analysis_to_dict(review.analysis),
+            "players": _players(review.analysis),
+        }
+
+    @app.delete("/api/reviews/{review_id}", status_code=204)
+    def delete_review(review_id: int) -> None:
+        if not store.delete(review_id):
+            raise HTTPException(404, "This review no longer exists")
 
     @app.get("/pieces/{name}.svg")
     def piece(name: str) -> Response:
@@ -92,13 +124,22 @@ def create_app(analyzer_factory: AnalyzerFactory) -> FastAPI:
     return app
 
 
-def _events(game: LoadedGame, analyzer_factory: AnalyzerFactory) -> Generator[dict[str, Any], None, None]:
-    yield {
-        "type": "start",
-        "headers": game.headers,
-        "initial_fen": game.initial_board.fen(),
-        "total_moves": len(game.moves),
-    }
+def _replay(review: SavedReview) -> Generator[dict[str, Any], None, None]:
+    """The same events as a fresh analysis, from a saved one."""
+    analysis = review.analysis
+    yield _start_event(analysis.headers, analysis.initial_fen, len(analysis.moves))
+    for move in analysis.moves:
+        yield {"type": "move", "move": asdict(move)}
+    yield {"type": "done", "players": _players(analysis), "review_id": review.id}
+
+
+def _analyze_and_save(
+    game: LoadedGame,
+    analyzer_factory: AnalyzerFactory,
+    store: ReviewStore,
+    settings: Mapping[str, Any],
+) -> Generator[dict[str, Any], None, None]:
+    yield _start_event(game.headers, game.initial_board.fen(), len(game.moves))
     moves = []
     try:
         with analyzer_factory() as analyzer:
@@ -109,8 +150,24 @@ def _events(game: LoadedGame, analyzer_factory: AnalyzerFactory) -> Generator[di
         # The response has already started, so the status code can't change.
         yield {"type": "error", "message": str(error)}
         return
-    analysis = GameAnalysis(headers=game.headers, moves=tuple(moves))
-    yield {
-        "type": "done",
-        "players": {side.value: asdict(summarize_player(analysis, side)) for side in Side},
+
+    analysis = build_analysis(game, moves)
+    done = {"type": "done", "players": _players(analysis), "review_id": None}
+    try:
+        done["review_id"] = store.save(game, settings, analysis)
+    except StorageError as error:
+        done["warning"] = f"This review was not saved. {error}"  # but still show it
+    yield done
+
+
+def _start_event(headers: Mapping[str, str], initial_fen: str, total: int) -> dict[str, Any]:
+    return {
+        "type": "start",
+        "headers": headers,
+        "initial_fen": initial_fen,
+        "total_moves": total,
     }
+
+
+def _players(analysis: GameAnalysis) -> dict[str, Any]:
+    return {side.value: asdict(summarize_player(analysis, side)) for side in Side}

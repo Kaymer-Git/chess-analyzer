@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.progress import track
 from rich.text import Text
 
+from chess_analyzer.analyzer import build_analysis
 from chess_analyzer.config import AppConfig
 from chess_analyzer.errors import ChessAnalyzerError
 from chess_analyzer.models import GameAnalysis
@@ -59,7 +60,7 @@ def _analyze(game: LoadedGame, config: AppConfig, messages: Console) -> GameAnal
             transient=True,
             disable=not messages.is_terminal,
         )
-        return GameAnalysis(headers=game.headers, moves=tuple(moves))
+        return build_analysis(game, moves)
 
 
 if __name__ == "__main__":

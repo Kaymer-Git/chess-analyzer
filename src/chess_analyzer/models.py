@@ -90,4 +90,5 @@ class AnalyzedMove:
 @dataclass(frozen=True, slots=True)
 class GameAnalysis:
     headers: Mapping[str, str]
+    initial_fen: str
     moves: tuple[AnalyzedMove, ...]

@@ -7,10 +7,11 @@ from fastapi.testclient import TestClient
 
 from chess_analyzer.analyzer import GameAnalyzer
 from chess_analyzer.config import AppConfig
-from chess_analyzer.errors import EngineError
+from chess_analyzer.errors import EngineError, StorageError
 from chess_analyzer.evaluation import CentipawnClassifier
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score
 from chess_analyzer.presentation.web.app import EventStream, create_app
+from chess_analyzer.storage import ReviewStore
 
 
 class FirstLegalMove:
@@ -37,8 +38,17 @@ def broken_analyzer():
 
 
 @pytest.fixture
-def client():
-    return TestClient(create_app(fake_analyzer))
+def store(tmp_path):
+    return ReviewStore(tmp_path / "reviews.db")
+
+
+def make_client(store, analyzer_factory=fake_analyzer, settings={"depth": 1}):
+    return TestClient(create_app(analyzer_factory, store, settings))
+
+
+@pytest.fixture
+def client(store):
+    return make_client(store)
 
 
 def events(response):
@@ -68,10 +78,47 @@ def test_bad_pgn_is_a_client_error(client):
     assert "invalid" in response.json()["detail"]
 
 
-def test_engine_failure_is_reported_in_the_stream():
-    client = TestClient(create_app(broken_analyzer))
+def test_engine_failure_is_reported_in_the_stream(store):
+    client = make_client(store, broken_analyzer)
     last = events(client.post("/api/analysis", json={"pgn": "1. e4 *"}))[-1]
     assert last == {"type": "error", "message": "no engine"}
+    assert store.list() == []  # unfinished reviews are not kept
+
+
+def test_reviews_are_saved_and_reused(client, store):
+    request = {"pgn": '[White "A"]\n\n1. e4 e5 *'}
+    first = events(client.post("/api/analysis", json=request))
+    review_id = first[-1]["review_id"]
+
+    [listed] = client.get("/api/reviews").json()
+    assert (listed["id"], listed["headers"]["White"], listed["ply_count"]) == (review_id, "A", 2)
+    saved = client.get(f"/api/reviews/{review_id}").json()
+    assert saved["moves"] == [event["move"] for event in first if event["type"] == "move"]
+    assert saved["players"] == first[-1]["players"]
+
+    # The engine is broken here, so this can only succeed from the saved review.
+    assert events(make_client(store, broken_analyzer).post("/api/analysis", json=request)) == first
+    # Other settings need a new analysis.
+    other = make_client(store, broken_analyzer, {"depth": 2}).post("/api/analysis", json=request)
+    assert events(other)[-1]["type"] == "error"
+
+
+def test_deletes_reviews(client):
+    review_id = events(client.post("/api/analysis", json={"pgn": "1. e4 *"}))[-1]["review_id"]
+    assert client.delete(f"/api/reviews/{review_id}").status_code == 204
+    assert client.get(f"/api/reviews/{review_id}").status_code == 404
+    assert client.delete(f"/api/reviews/{review_id}").status_code == 404
+    assert client.get("/api/reviews").json() == []
+
+
+def test_analysis_is_shown_even_if_saving_fails(client, store, monkeypatch):
+    def fail(*_):
+        raise StorageError("disk full")
+
+    monkeypatch.setattr(store, "save", fail)
+    done = events(client.post("/api/analysis", json={"pgn": "1. e4 *"}))[-1]
+    assert (done["type"], done["review_id"]) == ("done", None)
+    assert "disk full" in done["warning"]
 
 
 def test_disconnect_stops_the_analysis():

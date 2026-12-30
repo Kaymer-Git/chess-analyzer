@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 import chess
 
@@ -10,6 +10,12 @@ from chess_analyzer.engine import PositionEvaluator
 from chess_analyzer.evaluation import MoveClassifier, assess_move
 from chess_analyzer.models import AnalyzedMove, GameAnalysis, MoveNotation, Side
 from chess_analyzer.pgn_loader import LoadedGame
+
+
+def build_analysis(game: LoadedGame, moves: Iterable[AnalyzedMove]) -> GameAnalysis:
+    return GameAnalysis(
+        headers=game.headers, initial_fen=game.initial_board.fen(), moves=tuple(moves)
+    )
 
 
 class GameAnalyzer:
@@ -21,7 +27,7 @@ class GameAnalyzer:
         self._score_cap = score_cap
 
     def analyze(self, game: LoadedGame) -> GameAnalysis:
-        return GameAnalysis(headers=game.headers, moves=tuple(self.iter_moves(game)))
+        return build_analysis(game, self.iter_moves(game))
 
     def iter_moves(self, game: LoadedGame) -> Iterator[AnalyzedMove]:
         """Yield each move as soon as it is analysed, for progress bars or streaming."""

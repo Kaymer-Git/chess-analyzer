@@ -124,6 +124,18 @@ progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }
 .moves button[aria-current] { background: var(--selected); font-weight: 600; }
 .moves .score { margin-left: auto; font-weight: 400; }
 
+details + details { margin-top: 10px; }
+.history { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.history li { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+.history a {
+  flex: 1; min-width: 0; padding: 7px 8px; color: inherit; text-decoration: none;
+  overflow-wrap: anywhere; border-radius: 4px;
+}
+.history a:hover { background: var(--page); }
+.history a[aria-current] { background: var(--selected); }
+.history a span { display: block; }
+.history button { border: 0; background: none; color: var(--ink-soft); padding: 6px 10px; }
+
 table { width: 100%; border-collapse: collapse; margin-top: 14px; }
 th, td { padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 th:first-child { text-align: left; font-weight: 400; }
