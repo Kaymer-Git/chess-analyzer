@@ -13,6 +13,7 @@ export function renderBoard(container, { fen, flipped, lastMove, arrow }) {
       const rank = flipped ? row + 1 : 8 - row;
       const name = FILES[file] + rank;
       const square = el("div", { className: "square" });
+      square.dataset.square = name;
       square.classList.toggle("dark", (file + rank) % 2 === 1);
       square.classList.toggle("moved", moved.includes(name));
       if (pieces[name]) {

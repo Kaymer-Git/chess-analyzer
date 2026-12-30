@@ -13,7 +13,7 @@ from chess_analyzer.engine import find_engine
 from chess_analyzer.errors import ChessAnalyzerError
 from chess_analyzer.options import add_config_options, resolve_config
 from chess_analyzer.presentation.web.app import create_app
-from chess_analyzer.service import create_judge, engine_settings, open_analyzer
+from chess_analyzer.service import open_analyzer
 from chess_analyzer.storage import ReviewStore
 
 
@@ -31,13 +31,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ChessAnalyzerError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
-    app = create_app(
-        lambda: open_analyzer(config),
-        create_judge(config),
-        store,
-        engine_settings(config),
-        config.insights,
-        config.online,
-    )
+    app = create_app(config, store, lambda: open_analyzer(config))
     uvicorn.run(app, host=config.web.host, port=args.port or config.web.port)
     return 0

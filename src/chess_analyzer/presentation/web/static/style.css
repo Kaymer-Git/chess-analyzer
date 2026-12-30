@@ -146,6 +146,35 @@ th, td { padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums
 th:first-child { text-align: left; font-weight: 400; }
 thead th { border-bottom: 1px solid var(--line); }
 
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.panel h2 { margin: 0 0 4px; font-size: 17px; }
+.panel fieldset { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+#again { display: block; margin-top: 14px; }
+
+.board.interactive { touch-action: none; }
+.interactive .movable { cursor: grab; }
+.interactive .selected { box-shadow: inset 0 0 0 100px rgb(255 214 0 / .42); }
+.interactive .target { cursor: pointer; }
+.interactive .target::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%;
+  border-radius: 50%; background: rgb(0 0 0 / .28);
+}
+.interactive .dragging { z-index: 2; cursor: grabbing; }
+.promotion {
+  position: absolute; inset: 0; z-index: 3; display: flex; gap: 8px; align-items: center;
+  justify-content: center; background: rgb(0 0 0 / .45);
+}
+.promotion button { width: 20%; aspect-ratio: 1; padding: 4px; background: var(--square-light); }
+.promotion img { width: 100%; height: 100%; }
+.feedback { min-height: 7em; padding: 8px 0; overflow-wrap: anywhere; }
+.feedback p { margin: 0 0 6px; }
+.feedback a { color: inherit; }
+.typed { display: flex; gap: 8px; margin: 0 0 10px; }
+.typed input {
+  flex: 1; min-width: 0; font: inherit; padding: 7px 10px; color: inherit; background: var(--page);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+
 main.page { display: block; max-width: 860px; }
 .page .panel { margin: 0 0 16px; border: 0; }
 .search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
@@ -163,8 +192,8 @@ main.page { display: block; max-width: 860px; }
 .games .note { font-size: 13px; }
 .games .note a { color: inherit; text-decoration: underline; }
 .page h2 { margin: 0 0 8px; font-size: 17px; }
-.insights legend { float: left; width: 100%; padding: 0 0 8px; font-weight: 600; }
-#player-list { clear: both; display: flex; flex-wrap: wrap; gap: 4px 18px; max-height: 130px; overflow-y: auto; }
+legend { float: left; width: 100%; padding: 0 0 8px; font-weight: 600; }
+.player-list { clear: both; display: flex; flex-wrap: wrap; gap: 4px 18px; max-height: 130px; overflow-y: auto; }
 .table-scroll { position: relative; overflow-x: auto; }
 .insights table { margin-top: 4px; }
 .insights tbody tr + tr > * { border-top: 1px solid var(--line); }

@@ -9,14 +9,11 @@ from enum import StrEnum
 from statistics import fmean
 
 from chess_analyzer.config import InsightsConfig
-from chess_analyzer.evaluation import MoveJudge
-from chess_analyzer.models import AnalyzedMove, Classification, GameAnalysis, MateEvent, Side
+from chess_analyzer.models import AnalyzedMove, Classification, MateEvent, Side
+from chess_analyzer.player_games import NAME_HEADERS, ReviewedGame, sides_played
 from chess_analyzer.statistics import summarize_player
-from chess_analyzer.storage import ReviewStore
 
 ERRORS = (Classification.INACCURACY, Classification.MISTAKE, Classification.BLUNDER)
-NAME_HEADERS = {Side.WHITE: "White", Side.BLACK: "Black"}
-UNKNOWN_NAMES = ("", "?")
 WINNERS = {"1-0": Side.WHITE, "0-1": Side.BLACK}
 DRAW = "1/2-1/2"
 
@@ -44,18 +41,6 @@ PIECE_LETTERS = {
     "K": Piece.KING,
     "O": Piece.KING,  # castling
 }
-
-
-@dataclass(frozen=True, slots=True)
-class ReviewedGame:
-    review_id: int
-    analysis: GameAnalysis
-
-
-@dataclass(frozen=True, slots=True)
-class PlayerCount:
-    name: str
-    reviews: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,37 +82,6 @@ class Insights:
     costliest_moves: tuple[CostlyMove, ...]
 
 
-def list_players(store: ReviewStore) -> list[PlayerCount]:
-    """Everyone in the saved reviews, most frequent first."""
-    names = Counter(
-        name
-        for review in store.list()
-        for name in {review.headers.get(header, "") for header in NAME_HEADERS.values()}
-        if name not in UNKNOWN_NAMES
-    )
-    ranked = sorted(names.items(), key=lambda item: (-item[1], item[0].casefold()))
-    return [PlayerCount(name, count) for name, count in ranked]
-
-
-def collect_games(
-    store: ReviewStore, judge: MoveJudge, names: Collection[str]
-) -> list[ReviewedGame]:
-    """The games these names played in. A game reviewed twice counts once, at its deepest."""
-    reviews = [review for review in store.list() if _sides_played(review.headers, names)]
-    reviews.sort(key=lambda review: review.settings["depth"], reverse=True)
-    games = {}
-    for review in reviews:
-        saved = store.get(review.id)
-        if saved is None:
-            continue  # deleted a moment ago
-        game = saved.game
-        moves = tuple(move.played.uci for move in game.moves)
-        identity = (frozenset(game.headers.items()), game.initial_fen, moves)
-        if identity not in games:
-            games[identity] = ReviewedGame(review.id, judge.judge_game(game))
-    return list(games.values())
-
-
 def find_insights(
     games: Sequence[ReviewedGame], names: Collection[str], config: InsightsConfig
 ) -> Insights:
@@ -137,7 +91,7 @@ def find_insights(
     errors = []
     for game in games:
         headers = game.analysis.headers
-        sides = _sides_played(headers, names)
+        sides = sides_played(headers, names)
         for move in game.analysis.moves:
             if move.side not in sides:
                 continue
@@ -173,10 +127,6 @@ def find_phase(move: AnalyzedMove, config: InsightsConfig) -> Phase:
     return Phase.OPENING
 
 
-def _sides_played(headers: Mapping[str, str], names: Collection[str]) -> list[Side]:
-    return [side for side, header in NAME_HEADERS.items() if headers.get(header) in names]
-
-
 def _summarize(moves: Sequence[AnalyzedMove]) -> MoveGroup:
     tally = Counter(move.classification for move in moves)
     return MoveGroup(
@@ -195,7 +145,7 @@ def _weakest(phases: Mapping[Phase, MoveGroup], min_moves: int) -> Phase | None:
 
 
 def _side_record(games: Iterable[ReviewedGame], names: Collection[str], side: Side) -> SideRecord:
-    played = [game.analysis for game in games if side in _sides_played(game.analysis.headers, names)]
+    played = [game.analysis for game in games if side in sides_played(game.analysis.headers, names)]
     results = [analysis.headers.get("Result") for analysis in played]
     winners = [WINNERS[result] for result in results if result in WINNERS]
     summaries = [summarize_player(analysis, side) for analysis in played]

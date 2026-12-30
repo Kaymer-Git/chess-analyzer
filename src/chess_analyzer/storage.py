@@ -17,8 +17,9 @@ from chess_analyzer.models import EvaluatedGame, GameAnalysis
 from chess_analyzer.pgn_loader import LoadedGame
 from chess_analyzer.serialization import MOVE_FIELDS, game_from_dict, game_to_dict
 
-# Raise this, and add a migration in ReviewStore, whenever the table or the
-# stored analysis format changes.
+# Raise this, and add a migration in ReviewStore, whenever existing tables or the
+# stored analysis format change. Files with a higher version are refused, so
+# don't raise it for a new table, which older versions simply ignore.
 SCHEMA_VERSION = 2
 
 _CREATE_TABLE = """
@@ -30,6 +31,17 @@ CREATE TABLE IF NOT EXISTS reviews (
     settings TEXT NOT NULL,
     ply_count INTEGER NOT NULL,
     analysis TEXT NOT NULL
+)
+"""
+
+
+# Whether each practice position was solved at the latest try. Kept apart from
+# reviews, so progress survives deleting a review or analysing the game again.
+_CREATE_PRACTICE_TABLE = """
+CREATE TABLE IF NOT EXISTS practice (
+    position TEXT PRIMARY KEY,
+    solved INTEGER NOT NULL,
+    tried_at TEXT NOT NULL
 )
 """
 
@@ -69,6 +81,7 @@ class ReviewStore:
             if version > SCHEMA_VERSION:
                 raise StorageError(f"{self._path} was created by a newer version of this program")
             db.execute(_CREATE_TABLE)
+            db.execute(_CREATE_PRACTICE_TABLE)
             if version == 1:
                 _migrate_from_v1(db)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -87,7 +100,7 @@ class ReviewStore:
                 """,
                 (
                     _fingerprint_of(game, settings),
-                    datetime.now(UTC).isoformat(timespec="seconds"),
+                    _now(),
                     json.dumps(dict(analysis.headers)),
                     json.dumps(dict(settings)),
                     len(analysis.moves),
@@ -120,6 +133,18 @@ class ReviewStore:
         with self._connect() as db:
             return db.execute("DELETE FROM reviews WHERE id = ?", (review_id,)).rowcount > 0
 
+    def record_practice(self, position: str, solved: bool) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO practice VALUES (?, ?, ?)", (position, solved, _now())
+            )
+
+    def practice_results(self) -> dict[str, bool]:
+        """Every position tried so far, and whether the latest try solved it."""
+        with self._connect() as db:
+            rows = db.execute("SELECT position, solved FROM practice").fetchall()
+        return {position: bool(solved) for position, solved in rows}
+
     def _load(self, condition: str, value: str | int) -> SavedReview | None:
         with self._connect() as db:
             row = db.execute(
@@ -134,6 +159,10 @@ class ReviewStore:
                 yield connection
         except sqlite3.Error as error:
             raise StorageError(f"Saved reviews are unavailable ({self._path}): {error}") from error
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _fingerprint_of(game: LoadedGame, settings: Mapping[str, Any]) -> str:

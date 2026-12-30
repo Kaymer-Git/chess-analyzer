@@ -1,10 +1,10 @@
 // The Insights page: patterns across saved reviews for the names you choose.
-import { fetchInsights, listPlayers } from "./api.js";
+import { fetchInsights } from "./api.js";
 import { el } from "./dom.js";
 import { reviewLink } from "./links.js";
+import { chosenNames, setUpPlayerPicker } from "./players.js";
 import { TAGS, badge, moveLabel } from "./score.js";
 
-const STORAGE_KEY = "my-names";
 const ERROR_TAGS = ["inaccuracy", "mistake", "blunder"];
 const $ = (id) => document.getElementById(id);
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
@@ -13,28 +13,8 @@ const percent = (value) => (value === null ? "–" : `${value.toFixed(1)}%`);
 let request = new AbortController();
 
 async function start() {
-  const players = await listPlayers();
-  if (!players.length) {
-    $("message").textContent = "No saved reviews yet. Review a game first, then come back.";
-    return;
-  }
-  const remembered = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-  let chosen = players.map(({ name }) => name).filter((name) => remembered.includes(name));
-  // Whoever is in most of the reviews is probably the user.
-  if (!chosen.length && players[0].reviews > (players[1]?.reviews ?? 0)) chosen = [players[0].name];
-
-  $("player-list").replaceChildren(...players.map(({ name, reviews }) => el("label", {},
-    el("input", { type: "checkbox", value: name, checked: chosen.includes(name), onchange: choose }),
-    ` ${name} `, el("span", { className: "soft" }, String(reviews)))));
-  $("players").hidden = false;
-  await refresh();
-}
-
-const chosenNames = () => [...document.querySelectorAll("#player-list :checked")].map((box) => box.value);
-
-function choose() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(chosenNames()));
-  refresh().catch(showError);
+  if (await setUpPlayerPicker($("players"), () => refresh().catch(showError))) return refresh();
+  $("message").textContent = "No saved reviews yet. Review a game first, then come back.";
 }
 
 async function refresh() {
@@ -42,7 +22,7 @@ async function refresh() {
   request = new AbortController();
   const { signal } = request;
   $("error").hidden = true;
-  const names = chosenNames();
+  const names = chosenNames($("players"));
   $("message").textContent = names.length ? "" : "Tick your name to see your patterns.";
   $("report").hidden = !names.length;
   if (!names.length) return;

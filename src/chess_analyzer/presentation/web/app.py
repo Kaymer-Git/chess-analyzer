@@ -19,20 +19,22 @@ from pydantic import BaseModel, Field
 from starlette.types import Receive, Scope, Send
 
 from chess_analyzer.analyzer import GameAnalyzer, build_analysis
-from chess_analyzer.config import InsightsConfig, OnlineConfig
-from chess_analyzer.errors import ChessAnalyzerError, PgnError, SourceError, StorageError
-from chess_analyzer.evaluation import MoveJudge
-from chess_analyzer.insights import (
-    Insights,
-    PlayerCount,
-    collect_games,
-    find_insights,
-    list_players,
+from chess_analyzer.config import AppConfig
+from chess_analyzer.errors import (
+    ChessAnalyzerError,
+    EngineError,
+    PgnError,
+    SourceError,
+    StorageError,
 )
+from chess_analyzer.insights import Insights, find_insights
 from chess_analyzer.models import GameAnalysis, Side
 from chess_analyzer.online import SOURCES, USER_AGENT, download_games
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
+from chess_analyzer.player_games import PlayerCount, collect_games, list_players
+from chess_analyzer.practice import Puzzle, find_puzzles, is_solution, puzzle_key
 from chess_analyzer.sample import SAMPLE_PGN
+from chess_analyzer.service import create_judge, engine_settings
 from chess_analyzer.statistics import summarize_player
 from chess_analyzer.storage import ReviewInfo, ReviewStore
 
@@ -55,6 +57,13 @@ class DownloadRequest(BaseModel):
     count: int = Field(gt=0)
 
 
+class PracticeAnswer(BaseModel):
+    review_id: int
+    ply: int
+    move: str | None = None  # UCI; None gives up and asks for the solution
+    first_try: bool = True  # only the first try counts as progress
+
+
 class EventStream(StreamingResponse):
     """Sends events as lines of JSON, and stops producing them if the client leaves."""
 
@@ -73,19 +82,14 @@ class EventStream(StreamingResponse):
 
 
 def create_app(
-    analyzer_factory: AnalyzerFactory,
-    judge: MoveJudge,
+    config: AppConfig,
     store: ReviewStore,
-    settings: Mapping[str, Any],
-    insights_config: InsightsConfig,
-    online_config: OnlineConfig,
+    analyzer_factory: AnalyzerFactory,
     http_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
-    """Build the app.
-
-    `settings` describes how the factory's engines are configured.
-    `http_transport` replaces real network access in tests.
-    """
+    """Build the app. `http_transport` replaces real network access in tests."""
+    judge = create_judge(config)
+    settings = engine_settings(config)
     app = FastAPI(title="Chess Analyzer")
 
     @app.exception_handler(PgnError)
@@ -94,6 +98,10 @@ def create_app(
 
     @app.exception_handler(StorageError)
     def report_storage_failure(_: Request, error: StorageError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=500)
+
+    @app.exception_handler(EngineError)
+    def report_engine_failure(_: Request, error: EngineError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=500)
 
     @app.exception_handler(SourceError)
@@ -138,20 +146,20 @@ def create_app(
     def sources() -> dict[str, Any]:
         return {
             "sources": [{"id": key, "label": source.label} for key, source in SOURCES.items()],
-            "default_games": online_config.default_games,
-            "max_games": online_config.max_games,
+            "default_games": config.online.default_games,
+            "max_games": config.online.max_games,
         }
 
     @app.post("/api/downloads")
     def download(request: DownloadRequest) -> list[dict[str, Any]]:
         """Recent games to choose from, noting which are reviewed already."""
         with httpx.Client(
-            timeout=online_config.timeout_seconds,
+            timeout=config.online.timeout_seconds,
             headers={"User-Agent": USER_AGENT},
             follow_redirects=True,
             transport=http_transport,
         ) as client:
-            count = min(request.count, online_config.max_games)
+            count = min(request.count, config.online.max_games)
             games = download_games(client, request.source, request.username, count)
         reviews = [store.find(item.game, settings) for item in games]
         return [
@@ -171,7 +179,37 @@ def create_app(
     @app.get("/api/insights")
     def insights(player: Annotated[list[str], Query(min_length=1)]) -> Insights:
         """Patterns for one person, who may appear under several names."""
-        return find_insights(collect_games(store, judge, player), player, insights_config)
+        return find_insights(collect_games(store, judge, player), player, config.insights)
+
+    @app.get("/api/practice")
+    def practice(player: Annotated[list[str], Query(min_length=1)]) -> list[Puzzle]:
+        games = collect_games(store, judge, player)
+        return find_puzzles(games, player, store.practice_results(), config)
+
+    @app.post("/api/practice")
+    def answer(request: PracticeAnswer) -> dict[str, Any]:
+        """Judge a move. Anything about as good as the engine's choice is a solution."""
+        review = store.get(request.review_id)
+        moves = review.game.moves if review else ()
+        original = next((move for move in moves if move.ply == request.ply), None)
+        if original is None:
+            raise HTTPException(404, "This review no longer exists")
+
+        tried = None
+        if request.move is not None:
+            try:
+                with analyzer_factory() as analyzer:
+                    tried = analyzer.try_move(original, request.move)
+            except ValueError:
+                raise HTTPException(400, "That move is not legal here") from None
+        solved = tried is not None and is_solution(tried)
+        if request.first_try:
+            store.record_practice(puzzle_key(original), solved)
+        return {
+            "solved": solved,
+            "tried": asdict(tried) if tried else None,
+            "original": asdict(judge.judge(original)),
+        }
 
     @app.get("/pieces/{name}.svg")
     def piece(name: str) -> Response:

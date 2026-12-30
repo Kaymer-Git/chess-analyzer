@@ -48,6 +48,9 @@ endgame_pieces = 6                # the endgame starts at this few
 min_moves = 20                    # needed in a phase before calling it a weakness
 costliest_moves = 10              # how many to list
 
+[practice]
+include_inaccuracies = false      # mistakes and blunders are always included
+
 [online]
 # Importing games from Lichess and Chess.com.
 default_games = 20                # suggested number of recent games

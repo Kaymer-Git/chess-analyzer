@@ -37,6 +37,16 @@ export async function downloadGames(source, username, count) {
   return (await post("/api/downloads", { source, username, count })).json();
 }
 
+export async function listPuzzles(names, signal) {
+  const query = new URLSearchParams(names.map((name) => ["player", name]));
+  return (await checked(await fetch(`/api/practice?${query}`, { signal }))).json();
+}
+
+/** Check a move, or pass null to give up. Only a first try counts as progress. */
+export async function answerPuzzle({ review_id, ply }, move, firstTry) {
+  return (await post("/api/practice", { review_id, ply, move, first_try: firstTry })).json();
+}
+
 /** Yields analysis events as the engine produces them. */
 export async function* streamAnalysis(pgn, game, signal) {
   const response = await post("/api/analysis", { pgn, game }, signal);

@@ -118,6 +118,15 @@ class InsightsConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class PracticeConfig:
+    include_inaccuracies: bool = False  # mistakes and blunders always are
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.include_inaccuracies, bool):
+            raise ConfigError("practice.include_inaccuracies must be true or false")
+
+
+@dataclass(frozen=True, slots=True)
 class OnlineConfig:
     """Importing games from chess sites."""
 
@@ -161,6 +170,7 @@ class AppConfig:
     win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
     mate_penalties: MatePenaltyConfig = field(default_factory=MatePenaltyConfig)
     insights: InsightsConfig = field(default_factory=InsightsConfig)
+    practice: PracticeConfig = field(default_factory=PracticeConfig)
     online: OnlineConfig = field(default_factory=OnlineConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
@@ -173,6 +183,7 @@ _SECTIONS = {
     "win_probability": WinProbabilityConfig,
     "mate_penalties": MatePenaltyConfig,
     "insights": InsightsConfig,
+    "practice": PracticeConfig,
     "online": OnlineConfig,
     "web": WebConfig,
     "storage": StorageConfig,

@@ -45,6 +45,11 @@ names you play under to see your results and accuracy with each colour, how much
 you lose per phase and per piece, and your costliest moves, each linked to its
 position. A game reviewed at several depths counts once, at the deepest.
 
+The **Practise** page turns your own mistakes and blunders into puzzles. Drag a
+piece, click it and then its destination, or type the move. Stockfish checks what
+you play, and anything about as good as its own choice counts. New puzzles come
+first, then ones you missed; solved ones are left out unless you ask for them.
+
 It listens only on your own computer. There are no accounts or usage limits, so
 add those before exposing it to a network (`[web]` in `config.toml`).
 
@@ -106,7 +111,9 @@ src/chess_analyzer/
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
   online.py         Downloads from Lichess and Chess.com; GameSource interface
-  insights.py       Patterns across saved reviews
+  player_games.py   Finds one person's games among saved reviews
+  insights.py       Patterns across those games
+  practice.py       Puzzles from those games
   serialization.py  Evaluated game <-> plain JSON data
   storage.py        Saved reviews (SQLite)
   service.py        Assembles a ready analyzer from settings, for any UI

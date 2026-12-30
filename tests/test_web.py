@@ -2,12 +2,13 @@ import asyncio
 import json
 from contextlib import contextmanager
 
+import chess
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from chess_analyzer.analyzer import GameAnalyzer
-from chess_analyzer.config import AppConfig, InsightsConfig, OnlineConfig
+from chess_analyzer.config import AppConfig, EngineConfig
 from chess_analyzer.errors import EngineError, StorageError
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score
 from chess_analyzer.presentation.web.app import EventStream, create_app
@@ -41,12 +42,9 @@ def store(tmp_path):
     return ReviewStore(tmp_path / "reviews.db")
 
 
-def make_client(store, analyzer_factory=fake_analyzer, settings={"depth": 1}, transport=None):
-    return TestClient(
-        create_app(
-            analyzer_factory, JUDGE, store, settings, InsightsConfig(), OnlineConfig(), transport
-        )
-    )
+def make_client(store, analyzer_factory=fake_analyzer, depth=1, transport=None):
+    config = AppConfig(engine=EngineConfig(depth=depth))
+    return TestClient(create_app(config, store, analyzer_factory, transport))
 
 
 @pytest.fixture
@@ -102,7 +100,7 @@ def test_reviews_are_saved_and_reused(client, store):
     # The engine is broken here, so this can only succeed from the saved review.
     assert events(make_client(store, broken_analyzer).post("/api/analysis", json=request)) == first
     # Other settings need a new analysis.
-    other = make_client(store, broken_analyzer, {"depth": 2}).post("/api/analysis", json=request)
+    other = make_client(store, broken_analyzer, depth=2).post("/api/analysis", json=request)
     assert events(other)[-1]["type"] == "error"
 
 
@@ -177,3 +175,44 @@ def test_serves_page_and_pieces(client):
     assert "Chess Analyzer" in client.get("/").text
     assert client.get("/pieces/bQ.svg").headers["content-type"].startswith("image/svg")
     assert client.get("/pieces/xQ.svg").status_code == 404
+
+
+class PunishesF6:
+    """Everything is equal, except that 1...f6 loses three pawns."""
+
+    def evaluate(self, board):
+        score = Score.cp(300 if board.piece_at(chess.F6) else 0)
+        best = "e2e4" if board.turn else "e7e5"
+        return PositionEvaluation(score=score, best_line=(MoveNotation(best, best),))
+
+
+def test_practice(store):
+    @contextmanager
+    def analyzer():
+        yield GameAnalyzer(PunishesF6(), JUDGE)
+
+    client = make_client(store, analyzer)
+    client.post("/api/analysis", json={"pgn": '[White "A"]\n[Black "Me"]\n\n1. e4 f6 *'})
+    puzzles = lambda: client.get("/api/practice", params={"player": "Me"}).json()  # noqa: E731
+    answer = lambda **data: client.post(  # noqa: E731
+        "/api/practice", json={"review_id": 1, "ply": 2, **data}
+    )
+
+    [puzzle] = puzzles()
+    assert (puzzle["side"], puzzle["status"], len(puzzle["legal_moves"])) == ("black", "new", 20)
+    assert client.get("/api/practice", params={"player": "A"}).json() == []
+
+    wrong = answer(move="f7f6").json()
+    assert (wrong["solved"], wrong["tried"]["classification"]) == (False, "blunder")
+    assert puzzles()[0]["status"] == "missed"
+    # A later try does not count, but the next session's first one does.
+    assert answer(move="e7e5", first_try=False).json()["solved"]
+    assert puzzles()[0]["status"] == "missed"
+    assert answer(move="d7d5").json()["solved"]  # not the engine's move, but as good
+    assert puzzles()[0]["status"] == "solved"
+
+    shown = answer(move=None).json()
+    assert (shown["solved"], shown["tried"], shown["original"]["best"]["uci"]) == (False, None, "e7e5")
+    assert answer(move="e7e4").status_code == 400
+    assert answer(move="nonsense").status_code == 400
+    assert answer(ply=9, move="e7e5").status_code == 404

@@ -4,10 +4,8 @@ from chess_analyzer.config import AppConfig, InsightsConfig
 from chess_analyzer.insights import (
     Phase,
     Piece,
-    collect_games,
     find_insights,
     find_phase,
-    list_players,
 )
 from chess_analyzer.models import (
     Classification,
@@ -19,6 +17,7 @@ from chess_analyzer.models import (
     Side,
 )
 from chess_analyzer.pgn_loader import load_games
+from chess_analyzer.player_games import collect_games, list_players
 from chess_analyzer.service import create_judge
 from chess_analyzer.storage import ReviewStore
 
