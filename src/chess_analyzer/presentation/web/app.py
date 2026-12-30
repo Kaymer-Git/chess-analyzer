@@ -11,15 +11,16 @@ from typing import Annotated, Any
 
 import chess
 import chess.svg
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.types import Receive, Scope, Send
 
 from chess_analyzer.analyzer import GameAnalyzer, build_analysis
-from chess_analyzer.config import InsightsConfig
-from chess_analyzer.errors import ChessAnalyzerError, PgnError, StorageError
+from chess_analyzer.config import InsightsConfig, OnlineConfig
+from chess_analyzer.errors import ChessAnalyzerError, PgnError, SourceError, StorageError
 from chess_analyzer.evaluation import MoveJudge
 from chess_analyzer.insights import (
     Insights,
@@ -29,6 +30,7 @@ from chess_analyzer.insights import (
     list_players,
 )
 from chess_analyzer.models import GameAnalysis, Side
+from chess_analyzer.online import SOURCES, USER_AGENT, download_games
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
 from chess_analyzer.sample import SAMPLE_PGN
 from chess_analyzer.statistics import summarize_player
@@ -45,6 +47,12 @@ class PgnRequest(BaseModel):
 
 class AnalysisRequest(PgnRequest):
     game: int = 1
+
+
+class DownloadRequest(BaseModel):
+    source: str
+    username: str
+    count: int = Field(gt=0)
 
 
 class EventStream(StreamingResponse):
@@ -70,8 +78,14 @@ def create_app(
     store: ReviewStore,
     settings: Mapping[str, Any],
     insights_config: InsightsConfig,
+    online_config: OnlineConfig,
+    http_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
-    """`settings` describes how the factory's engines are configured."""
+    """Build the app.
+
+    `settings` describes how the factory's engines are configured.
+    `http_transport` replaces real network access in tests.
+    """
     app = FastAPI(title="Chess Analyzer")
 
     @app.exception_handler(PgnError)
@@ -81,6 +95,10 @@ def create_app(
     @app.exception_handler(StorageError)
     def report_storage_failure(_: Request, error: StorageError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=500)
+
+    @app.exception_handler(SourceError)
+    def report_download_failure(_: Request, error: SourceError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=502)
 
     @app.get("/api/sample")
     def sample() -> dict[str, str]:
@@ -115,6 +133,36 @@ def create_app(
     def delete_review(review_id: int) -> None:
         if not store.delete(review_id):
             raise HTTPException(404, "This review no longer exists")
+
+    @app.get("/api/sources")
+    def sources() -> dict[str, Any]:
+        return {
+            "sources": [{"id": key, "label": source.label} for key, source in SOURCES.items()],
+            "default_games": online_config.default_games,
+            "max_games": online_config.max_games,
+        }
+
+    @app.post("/api/downloads")
+    def download(request: DownloadRequest) -> list[dict[str, Any]]:
+        """Recent games to choose from, noting which are reviewed already."""
+        with httpx.Client(
+            timeout=online_config.timeout_seconds,
+            headers={"User-Agent": USER_AGENT},
+            follow_redirects=True,
+            transport=http_transport,
+        ) as client:
+            count = min(request.count, online_config.max_games)
+            games = download_games(client, request.source, request.username, count)
+        reviews = [store.find(item.game, settings) for item in games]
+        return [
+            {
+                "pgn": item.pgn,
+                "headers": item.game.headers,
+                "ply_count": len(item.game.moves),
+                "review_id": review.id if review else None,
+            }
+            for item, review in zip(games, reviews, strict=True)
+        ]
 
     @app.get("/api/players")
     def players() -> list[PlayerCount]:

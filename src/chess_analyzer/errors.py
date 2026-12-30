@@ -19,3 +19,7 @@ class EngineError(ChessAnalyzerError):
 
 class StorageError(ChessAnalyzerError):
     """Saved reviews could not be read or written."""
+
+
+class SourceError(ChessAnalyzerError):
+    """Games could not be downloaded from a chess site."""

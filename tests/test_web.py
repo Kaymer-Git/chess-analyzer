@@ -2,11 +2,12 @@ import asyncio
 import json
 from contextlib import contextmanager
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from chess_analyzer.analyzer import GameAnalyzer
-from chess_analyzer.config import AppConfig, InsightsConfig
+from chess_analyzer.config import AppConfig, InsightsConfig, OnlineConfig
 from chess_analyzer.errors import EngineError, StorageError
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score
 from chess_analyzer.presentation.web.app import EventStream, create_app
@@ -40,8 +41,12 @@ def store(tmp_path):
     return ReviewStore(tmp_path / "reviews.db")
 
 
-def make_client(store, analyzer_factory=fake_analyzer, settings={"depth": 1}):
-    return TestClient(create_app(analyzer_factory, JUDGE, store, settings, InsightsConfig()))
+def make_client(store, analyzer_factory=fake_analyzer, settings={"depth": 1}, transport=None):
+    return TestClient(
+        create_app(
+            analyzer_factory, JUDGE, store, settings, InsightsConfig(), OnlineConfig(), transport
+        )
+    )
 
 
 @pytest.fixture
@@ -117,6 +122,20 @@ def test_insights(client):
     assert (report["games"], report["phases"]["opening"]["moves"]) == (1, 1)
     assert report["sides"]["black"]["games"] == 0
     assert client.get("/api/insights").status_code == 422
+
+
+def test_downloads_note_reviewed_games(store):
+    pgns = ['[White "A"]\n\n1. e4 *', '[White "A"]\n\n1. d4 *']
+    body = "\n".join(json.dumps({"pgn": pgn}) for pgn in pgns)
+    client = make_client(store, transport=httpx.MockTransport(lambda _: httpx.Response(200, text=body)))
+    client.post("/api/analysis", json={"pgn": pgns[1]})
+    request = {"source": "lichess", "username": "a", "count": 5}
+    games = client.post("/api/downloads", json=request).json()
+    assert [(game["pgn"], game["review_id"]) for game in games] == [(pgns[0], None), (pgns[1], 1)]
+
+    failed = client.post("/api/downloads", json={**request, "username": "../x"})
+    assert (failed.status_code, "letters" in failed.json()["detail"]) == (502, True)
+    assert client.get("/api/sources").json()["sources"][0] == {"id": "lichess", "label": "Lichess"}
 
 
 def test_analysis_is_shown_even_if_saving_fails(client, store, monkeypatch):

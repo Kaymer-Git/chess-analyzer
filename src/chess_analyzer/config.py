@@ -118,6 +118,22 @@ class InsightsConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class OnlineConfig:
+    """Importing games from chess sites."""
+
+    default_games: int = 20
+    max_games: int = 100
+    timeout_seconds: float = 30
+
+    def __post_init__(self) -> None:
+        _require_positive_int("online.default_games", self.default_games)
+        _require_positive_int("online.max_games", self.max_games)
+        _require_positive_number("online.timeout_seconds", self.timeout_seconds)
+        if self.default_games > self.max_games:
+            raise ConfigError("online.default_games cannot be above max_games")
+
+
+@dataclass(frozen=True, slots=True)
 class WebConfig:
     host: str = "127.0.0.1"
     port: int = 8000
@@ -145,6 +161,7 @@ class AppConfig:
     win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
     mate_penalties: MatePenaltyConfig = field(default_factory=MatePenaltyConfig)
     insights: InsightsConfig = field(default_factory=InsightsConfig)
+    online: OnlineConfig = field(default_factory=OnlineConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
 
@@ -156,6 +173,7 @@ _SECTIONS = {
     "win_probability": WinProbabilityConfig,
     "mate_penalties": MatePenaltyConfig,
     "insights": InsightsConfig,
+    "online": OnlineConfig,
     "web": WebConfig,
     "storage": StorageConfig,
 }

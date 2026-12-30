@@ -34,6 +34,12 @@ reviewed with the same settings opens the saved review; to analyse it afresh
 `~/.chess-analyzer/reviews.db` (`[storage]` in `config.toml`). The command line
 does not save.
 
+The **Import** page finds your recent games on Lichess or Chess.com by username
+and reviews the ones you tick, one after another. Keep the page open meanwhile;
+each game is saved as it finishes, so you can stop and carry on later. Only your
+username is sent to the site, and no login is needed. Chess960 and other variants
+are left out.
+
 The **Insights** page looks for patterns across your saved reviews. Tick the
 names you play under to see your results and accuracy with each colour, how much
 you lose per phase and per piece, and your costliest moves, each linked to its
@@ -99,6 +105,7 @@ src/chess_analyzer/
   evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
+  online.py         Downloads from Lichess and Chess.com; GameSource interface
   insights.py       Patterns across saved reviews
   serialization.py  Evaluated game <-> plain JSON data
   storage.py        Saved reviews (SQLite)
@@ -121,4 +128,5 @@ Where to extend:
   `review`, `history`); `app.js` holds the state and connects them.
 - **Different classification**: implement `MoveClassifier` and add it to
   `create_classifier()`.
+- **Another chess site**: implement `GameSource` and add it to `SOURCES`.
 - **Different engine or a cache**: implement `PositionEvaluator`.

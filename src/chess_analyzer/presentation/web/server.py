@@ -37,6 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         store,
         engine_settings(config),
         config.insights,
+        config.online,
     )
     uvicorn.run(app, host=config.web.host, port=args.port or config.web.port)
     return 0

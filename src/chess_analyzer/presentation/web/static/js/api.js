@@ -29,6 +29,14 @@ export async function fetchInsights(names, signal) {
   return (await checked(await fetch(`/api/insights?${query}`, { signal }))).json();
 }
 
+export async function fetchSources() {
+  return (await checked(await fetch("/api/sources"))).json();
+}
+
+export async function downloadGames(source, username, count) {
+  return (await post("/api/downloads", { source, username, count })).json();
+}
+
 /** Yields analysis events as the engine produces them. */
 export async function* streamAnalysis(pgn, game, signal) {
   const response = await post("/api/analysis", { pgn, game }, signal);

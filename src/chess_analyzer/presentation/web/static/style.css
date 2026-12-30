@@ -146,9 +146,23 @@ th, td { padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums
 th:first-child { text-align: left; font-weight: 400; }
 thead th { border-bottom: 1px solid var(--line); }
 
-main.insights { display: block; max-width: 860px; }
-.insights .panel { margin: 0 0 16px; border: 0; }
-.insights h2 { margin: 0 0 8px; font-size: 17px; }
+main.page { display: block; max-width: 860px; }
+.page .panel { margin: 0 0 16px; border: 0; }
+.search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.search label { display: grid; gap: 3px; font-size: 13px; }
+.search input {
+  font: inherit; font-size: 15px; padding: 7px 10px; color: inherit; background: var(--page);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.search select { font: inherit; font-size: 15px; }
+#count { width: 90px; }
+.history.games { max-height: none; }
+.games li { flex-wrap: wrap; justify-content: space-between; padding: 7px 4px; }
+.games label { display: flex; gap: 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.games label span span { display: block; }
+.games .note { font-size: 13px; }
+.games .note a { color: inherit; text-decoration: underline; }
+.page h2 { margin: 0 0 8px; font-size: 17px; }
 .insights legend { float: left; width: 100%; padding: 0 0 8px; font-weight: 600; }
 #player-list { clear: both; display: flex; flex-wrap: wrap; gap: 4px 18px; max-height: 130px; overflow-y: auto; }
 .table-scroll { position: relative; overflow-x: auto; }

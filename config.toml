@@ -48,6 +48,12 @@ endgame_pieces = 6                # the endgame starts at this few
 min_moves = 20                    # needed in a phase before calling it a weakness
 costliest_moves = 10              # how many to list
 
+[online]
+# Importing games from Lichess and Chess.com.
+default_games = 20                # suggested number of recent games
+max_games = 100                   # most allowed in one go
+timeout_seconds = 30
+
 [web]
 host = "127.0.0.1"                # only reachable from this computer
 port = 8000

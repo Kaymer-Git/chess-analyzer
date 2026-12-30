@@ -31,6 +31,7 @@ def test_partial_config_keeps_other_defaults():
         {"evaluation": {"win_curve": 0}},
         {"mate_penalties": {"enabled": "yes"}},
         {"insights": {"endgame_pieces": 10}},
+        {"online": {"default_games": 500}},
         {"mate_penalties": {"mistake_from": 1000}},
     ],
 )
