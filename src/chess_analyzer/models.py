@@ -1,0 +1,93 @@
+"""Data structures shared by every layer.
+
+These hold only plain values (strings, numbers, enums), never python-chess or
+engine objects, so they can be stored, serialised or sent to a web client.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class Side(StrEnum):
+    WHITE = "white"
+    BLACK = "black"
+
+
+class Classification(StrEnum):
+    BEST = "best"
+    GOOD = "good"
+    INACCURACY = "inaccuracy"
+    MISTAKE = "mistake"
+    BLUNDER = "blunder"
+
+
+@dataclass(frozen=True, slots=True)
+class Score:
+    """An evaluation: either centipawns from White's view, or a forced mate.
+
+    A mate stores its winner explicitly because "mate in 0" (checkmate on the
+    board) has no sign to tell the sides apart.
+    """
+
+    centipawns: int | None = None
+    mate_in: int | None = None
+    mate_winner: Side | None = None
+
+    def __post_init__(self) -> None:
+        if (self.centipawns is None) == (self.mate_in is None):
+            raise ValueError("A score needs either centipawns or mate_in")
+        if (self.mate_in is None) != (self.mate_winner is None):
+            raise ValueError("mate_in and mate_winner must be set together")
+
+    @classmethod
+    def cp(cls, centipawns: int) -> Score:
+        return cls(centipawns=centipawns)
+
+    @classmethod
+    def mate(cls, moves: int, winner: Side) -> Score:
+        return cls(mate_in=moves, mate_winner=winner)
+
+
+@dataclass(frozen=True, slots=True)
+class MoveNotation:
+    san: str  # human readable, e.g. "Nf3"
+    uci: str  # machine readable, e.g. "g1f3"
+
+
+@dataclass(frozen=True, slots=True)
+class PositionEvaluation:
+    """What an engine says about one position."""
+
+    score: Score
+    best_line: tuple[MoveNotation, ...] = ()  # empty when the game is over
+
+    @property
+    def best_move(self) -> MoveNotation | None:
+        return self.best_line[0] if self.best_line else None
+
+
+@dataclass(frozen=True, slots=True)
+class AnalyzedMove:
+    """One played move together with the engine's verdict on it."""
+
+    ply: int  # half-moves into the game, starting at 1
+    move_number: int
+    side: Side
+    fen_before: str
+    fen_after: str
+    played: MoveNotation
+    best: MoveNotation
+    best_line: tuple[MoveNotation, ...]
+    score_before: Score
+    score_after: Score
+    centipawn_loss: int
+    classification: Classification
+
+
+@dataclass(frozen=True, slots=True)
+class GameAnalysis:
+    headers: Mapping[str, str]
+    moves: tuple[AnalyzedMove, ...]

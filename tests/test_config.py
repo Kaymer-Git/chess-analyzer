@@ -1,0 +1,32 @@
+from pathlib import Path
+
+import pytest
+
+from chess_analyzer.config import AppConfig, load_config, parse_config
+from chess_analyzer.errors import ConfigError
+
+
+def test_shipped_config_matches_defaults():
+    assert load_config(Path(__file__).parents[1] / "config.toml") == AppConfig()
+
+
+def test_partial_config_keeps_other_defaults():
+    config = parse_config({"engine": {"depth": 8}})
+    assert config.engine.depth == 8
+    assert config.classification == AppConfig().classification
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"engin": {}},
+        {"engine": {"dept": 8}},
+        {"engine": {"depth": 0}},
+        {"engine": {"depth": "deep"}},
+        {"engine": 5},
+        {"classification": {"mistake": 300}},
+    ],
+)
+def test_rejects_bad_settings(data):
+    with pytest.raises(ConfigError):
+        parse_config(data)

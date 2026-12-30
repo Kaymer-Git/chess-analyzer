@@ -1,0 +1,21 @@
+# Settings for chess-analyzer. Picked up automatically from the current
+# directory, or pass another file with --config. Anything left out falls back
+# to the defaults in src/chess_analyzer/config.py.
+
+[engine]
+# path = "/usr/games/stockfish"   # default: $STOCKFISH_PATH, then auto-detect
+depth = 16                        # higher = stronger but slower
+# time_limit_seconds = 1.0        # optional cap per position
+threads = 1                       # 1 keeps results reproducible
+hash_mb = 128
+
+[evaluation]
+# Evaluations are clamped to +/- this value before computing loss, and forced
+# mates count as this value. Stops "+15 to +11" from being called a blunder.
+score_cap = 1000
+
+[classification]
+# Minimum centipawn loss for each tag.
+inaccuracy = 50
+mistake = 100
+blunder = 200
