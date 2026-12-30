@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from dataclasses import replace
 
 import chess
 
@@ -30,17 +29,6 @@ class GameAnalyzer:
     def iter_moves(self, game: LoadedGame) -> Iterator[AnalyzedMove]:
         """Yield each move as soon as it is analysed, for progress bars or streaming."""
         yield from self._judge.judge_moves(self._evaluate_moves(game))
-
-    def try_move(self, original: EvaluatedMove, uci: str) -> AnalyzedMove:
-        """Judge a different move in the position where `original` was played."""
-        board = chess.Board(original.fen_before)
-        move = board.parse_uci(uci)
-        played = MoveNotation(san=board.san(move), uci=move.uci())
-        board.push(move)
-        [after] = self._evaluator.evaluate([board])
-        return self._judge.judge(
-            replace(original, played=played, fen_after=board.fen(), score_after=after.score)
-        )
 
     def _evaluate_moves(self, game: LoadedGame) -> Iterator[EvaluatedMove]:
         board = game.initial_board.copy()

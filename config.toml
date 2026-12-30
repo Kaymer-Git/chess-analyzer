@@ -44,24 +44,9 @@ enabled = true
 mistake_from = 700
 inaccuracy_from = 1000
 
-[insights]
-# Game phases, by pieces left on the board (not counting kings and pawns).
-opening_moves = 10                # the opening lasts at most this long
-middlegame_pieces = 10            # or until this few pieces are left
-endgame_pieces = 6                # the endgame starts at this few
-min_moves = 20                    # needed in a phase before calling it a weakness
-costliest_moves = 10              # how many to list
-openings = 10                     # how many to list, most played first
-progress_periods = 24             # how many months or weeks to look back
-min_games = 5                     # needed in one of them to take it seriously
-
-[practice]
-include_inaccuracies = false      # mistakes and blunders are always included
-
-[online]
-# Importing games from Lichess and Chess.com.
-default_games = 20                # suggested number of recent games
-max_games = 100                   # most allowed in one go
+[chesscom]
+page_size = 20                    # games listed at first, and added by "Show more"
+max_games = 100                   # most to list
 timeout_seconds = 30
 
 [web]

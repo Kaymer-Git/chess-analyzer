@@ -47,7 +47,6 @@ class EnginePool:
         self._size = config.workers or default_workers(config.threads)
         self._idle: list[_Stockfish] = []
         self._busy = 0
-        self._urgent_waiting = 0
         self._closed = False
         self._changed = threading.Condition()
 
@@ -71,23 +70,19 @@ class EnginePool:
         runs = [boards[start : start + length] for start in range(0, len(boards), length)]
         if not runs:
             return
-        # A lone position is somebody waiting for an answer, so it goes ahead of games.
-        urgent = len(boards) == 1
         cancelled = threading.Event()
         executor = ThreadPoolExecutor(max_workers=min(self._size, len(runs)))
         try:
-            for results in executor.map(lambda run: self._search(run, urgent, cancelled), runs):
+            for results in executor.map(lambda run: self._search(run, cancelled), runs):
                 yield from results
         finally:
             # Also reached when the caller stops early, such as a closed browser page.
             cancelled.set()
             executor.shutdown(wait=False, cancel_futures=True)
 
-    def _search(
-        self, run: Sequence[chess.Board], urgent: bool, cancelled: threading.Event
-    ) -> list[PositionEvaluation]:
+    def _search(self, run: Sequence[chess.Board], cancelled: threading.Event) -> list[PositionEvaluation]:
         results = []
-        with self._borrow(urgent) as engine:
+        with self._borrow() as engine:
             engine.forget()
             for board in run:
                 if cancelled.is_set():
@@ -96,17 +91,9 @@ class EnginePool:
         return results
 
     @contextmanager
-    def _borrow(self, urgent: bool) -> Iterator[_Stockfish]:
+    def _borrow(self) -> Iterator[_Stockfish]:
         with self._changed:
-            self._urgent_waiting += urgent
-            try:
-                self._changed.wait_for(
-                    lambda: self._closed
-                    or (self._busy < self._size and (urgent or not self._urgent_waiting))
-                )
-            finally:
-                self._urgent_waiting -= urgent
-                self._changed.notify_all()
+            self._changed.wait_for(lambda: self._closed or self._busy < self._size)
             if self._closed:
                 raise EngineError("The engine has been shut down")
             self._busy += 1

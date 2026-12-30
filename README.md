@@ -1,8 +1,7 @@
 # Chess Analyzer
 
-Reviews a chess game move by move with Stockfish: evaluation before and after
-each move, the engine's preferred move, centipawn loss and a verdict. Use it in
-the browser or the terminal.
+Reviews your Chess.com games move by move with Stockfish: evaluation before and
+after each move, the engine's preferred move, centipawn loss and a verdict.
 
 ## Setup
 
@@ -22,36 +21,22 @@ Without uv: `pip install -e .` in a virtual environment (Python 3.11+), then run
 uv run chess-analyzer-web
 ```
 
-Then open <http://127.0.0.1:8000>. Paste a PGN, open a file or use the sample
-game; moves appear as they are analysed. Step through with the arrow keys, or
-click the graph or move list. `F` flips the board, and the green arrow shows the
-engine's choice when a different move was played.
+Then open <http://127.0.0.1:8000>.
 
-Finished reviews are saved and listed under "Past reviews", and each has its own
-link, so refreshing the page keeps it open. Submitting a game that was already
-reviewed with the same settings opens the saved review; to analyse it afresh
-(after upgrading Stockfish, say), delete that review first. Reviews are stored in
-`~/.chess-analyzer/reviews.db` (`[storage]` in `config.toml`). The command line
-does not save.
+1. Enter your Chess.com username. No password is needed: games there are public,
+   and only the username is sent to Chess.com. The page remembers it.
+2. Pick one of your recent games. Moves appear as they are analysed.
+3. Step through with the arrow keys, or click the graph or move list. `F` flips
+   the board, and the green arrow shows the engine's choice when a different move
+   was played.
+
+Finished reviews are saved in `~/.chess-analyzer/reviews.db` (`[storage]` in
+`config.toml`) and marked "Reviewed" in the list, so they reopen instantly. Going
+back to the list during an analysis stops it. Chess960 and other variants are
+left out.
 
 Analysis uses all processor cores but one, so the computer stays usable. Set
 `workers` under `[engine]` to change that. Results don't depend on it.
-
-The **Import** page finds your recent games on Lichess or Chess.com by username
-and reviews the ones you tick. Keep the page open meanwhile;
-each game is saved as it finishes, so you can stop and carry on later. Only your
-username is sent to the site, and no login is needed. Chess960 and other variants
-are left out.
-
-The **Insights** page looks for patterns across your saved reviews. Tick the
-names you play under to see your results and accuracy with each colour and
-opening, your progress by month or week, how much you lose per phase and per piece, and your costliest moves, each linked to its
-position. A game reviewed at several depths counts once, at the deepest.
-
-The **Practise** page turns your own mistakes and blunders into puzzles. Drag a
-piece, click it and then its destination, or type the move. Stockfish checks what
-you play, and anything about as good as its own choice counts. New puzzles come
-first, then ones you missed; solved ones are left out unless you ask for them.
 
 It listens only on your own computer. There are no accounts or usage limits, so
 add those before exposing it to a network (`[web]` in `config.toml`).
@@ -113,12 +98,8 @@ src/chess_analyzer/
   evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
-  online.py         Downloads from Lichess and Chess.com; GameSource interface
-  player_games.py   Finds one person's games among saved reviews
+  chesscom.py       Downloads a player's recent games from Chess.com
   openings.py       Opening names, looked up by position in openings.tsv
-  insights.py       Patterns across those games
-  progress.py       Accuracy and mistakes by month and week
-  practice.py       Puzzles from those games
   serialization.py  Evaluated game <-> plain JSON data
   storage.py        Saved reviews (SQLite)
   service.py        Assembles a ready analyzer from settings, for any UI
@@ -136,11 +117,10 @@ Where to extend:
 
 - **Another interface**: call `open_analyzer()` and consume `iter_moves()`, which
   yields each move as it is analysed.
-- **Web features**: each file in `static/js` is one view (`board`, `graph`,
-  `review`, `history`); `app.js` holds the state and connects them.
+- **Web page**: `app.js` connects the steps, `games.js` lists games and
+  `review-view.js` shows one; `board`, `graph` and `review` draw its parts.
 - **Different classification**: implement `MoveClassifier` and add it to
   `create_classifier()`.
-- **Another chess site**: implement `GameSource` and add it to `SOURCES`.
 - **Different engine or a cache**: implement `PositionEvaluator`.
 
 ## Credits

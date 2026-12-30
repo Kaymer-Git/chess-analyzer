@@ -31,9 +31,7 @@ def test_partial_config_keeps_other_defaults():
         {"win_probability": {"mistake": "10"}},
         {"evaluation": {"win_curve": 0}},
         {"mate_penalties": {"enabled": "yes"}},
-        {"insights": {"endgame_pieces": 10}},
-        {"online": {"default_games": 500}},
-        {"practice": {"include_inaccuracies": 1}},
+        {"chesscom": {"page_size": 500}},
         {"mate_penalties": {"mistake_from": 1000}},
     ],
 )

@@ -125,18 +125,6 @@ def wait_until(condition):
     pytest.fail("Timed out")
 
 
-def test_a_single_position_goes_ahead_of_a_game(fake):
-    game, single = list(range(6)), "single"  # the fake doesn't need real boards
-    with EnginePool(config(workers=1, run_length=2)) as pool, ThreadPoolExecutor(2) as threads:
-        whole = threads.submit(lambda: list(pool.evaluate(game)))
-        wait_until(lambda: len(fake.started) == 1)
-        urgent = threads.submit(lambda: list(pool.evaluate([single])))
-        wait_until(lambda: pool._urgent_waiting == 1)
-        fake.gate.release(7)
-        whole.result(5), urgent.result(5)
-    assert fake.started == [0, 1, single, 2, 3, 4, 5]
-
-
 def test_stopping_early_cancels_the_rest(fake):
     with EnginePool(config(workers=1, run_length=2)) as pool:
         fake.gate.release(2)

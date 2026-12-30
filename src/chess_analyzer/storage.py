@@ -34,29 +34,6 @@ CREATE TABLE IF NOT EXISTS reviews (
 )
 """
 
-
-# Whether each practice position was solved at the latest try. Kept apart from
-# reviews, so progress survives deleting a review or analysing the game again.
-_CREATE_PRACTICE_TABLE = """
-CREATE TABLE IF NOT EXISTS practice (
-    position TEXT PRIMARY KEY,
-    solved INTEGER NOT NULL,
-    tried_at TEXT NOT NULL
-)
-"""
-
-
-@dataclass(frozen=True, slots=True)
-class ReviewInfo:
-    """What a list of reviews needs, without the moves."""
-
-    id: int
-    created_at: str  # ISO 8601, UTC
-    headers: Mapping[str, str]
-    settings: Mapping[str, Any]
-    ply_count: int
-
-
 @dataclass(frozen=True, slots=True)
 class SavedReview:
     id: int
@@ -81,7 +58,6 @@ class ReviewStore:
             if version > SCHEMA_VERSION:
                 raise StorageError(f"{self._path} was created by a newer version of this program")
             db.execute(_CREATE_TABLE)
-            db.execute(_CREATE_PRACTICE_TABLE)
             if version == 1:
                 _migrate_from_v1(db)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -115,35 +91,6 @@ class ReviewStore:
 
     def get(self, review_id: int) -> SavedReview | None:
         return self._load("id = ?", review_id)
-
-    def list(self) -> list[ReviewInfo]:
-        """All reviews, newest first."""
-        with self._connect() as db:
-            rows = db.execute(
-                "SELECT id, created_at, headers, settings, ply_count FROM reviews"
-                " ORDER BY created_at DESC, id DESC"
-            ).fetchall()
-        return [
-            ReviewInfo(review_id, created_at, json.loads(headers), json.loads(settings), plies)
-            for review_id, created_at, headers, settings, plies in rows
-        ]
-
-    def delete(self, review_id: int) -> bool:
-        """Remove a review. Returns False if it did not exist."""
-        with self._connect() as db:
-            return db.execute("DELETE FROM reviews WHERE id = ?", (review_id,)).rowcount > 0
-
-    def record_practice(self, position: str, solved: bool) -> None:
-        with self._connect() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO practice VALUES (?, ?, ?)", (position, solved, _now())
-            )
-
-    def practice_results(self) -> dict[str, bool]:
-        """Every position tried so far, and whether the latest try solved it."""
-        with self._connect() as db:
-            rows = db.execute("SELECT position, solved FROM practice").fetchall()
-        return {position: bool(solved) for position, solved in rows}
 
     def _load(self, condition: str, value: str | int) -> SavedReview | None:
         with self._connect() as db:

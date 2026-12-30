@@ -1,13 +1,13 @@
 import asyncio
 import json
+from dataclasses import replace
 
-import chess
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from chess_analyzer.analyzer import GameAnalyzer
-from chess_analyzer.config import AppConfig, EngineConfig
+from chess_analyzer.config import AppConfig, ChessComConfig, EngineConfig
 from chess_analyzer.errors import EngineError, StorageError
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score
 from chess_analyzer.presentation.web.app import EventStream, create_app
@@ -36,8 +36,8 @@ def store(tmp_path):
     return ReviewStore(tmp_path / "reviews.db")
 
 
-def make_client(store, evaluator=FirstLegalMove(), depth=1, transport=None):
-    config = AppConfig(engine=EngineConfig(depth=depth))
+def make_client(store, evaluator=FirstLegalMove(), depth=1, transport=None, config=AppConfig()):
+    config = replace(config, engine=EngineConfig(depth=depth))
     return TestClient(create_app(config, store, GameAnalyzer(evaluator, JUDGE), transport))
 
 
@@ -59,14 +59,6 @@ def test_streams_analysis(client):
     assert done["players"]["black"]["counts"]["good"] == 1
 
 
-def test_lists_and_selects_games(client):
-    pgn = '[White "A"]\n\n1. e4 *\n\n[White "B"]\n\n1. d4 *'
-    assert [g["White"] for g in client.post("/api/games", json={"pgn": pgn}).json()] == ["A", "B"]
-    selected = events(client.post("/api/analysis", json={"pgn": pgn, "game": 2}))
-    assert selected[1]["move"]["played"]["san"] == "d4"
-    assert client.post("/api/analysis", json={"pgn": pgn, "game": 3}).status_code == 400
-
-
 def test_bad_pgn_is_a_client_error(client):
     response = client.post("/api/analysis", json={"pgn": "1. e5 *"})
     assert response.status_code == 400
@@ -77,7 +69,7 @@ def test_engine_failure_is_reported_in_the_stream(store):
     client = make_client(store, Broken())
     last = events(client.post("/api/analysis", json={"pgn": "1. e4 *"}))[-1]
     assert last == {"type": "error", "message": "no engine"}
-    assert store.list() == []  # unfinished reviews are not kept
+    assert store.get(1) is None  # unfinished reviews are not kept
 
 
 def test_reviews_are_saved_and_reused(client, store):
@@ -85,9 +77,9 @@ def test_reviews_are_saved_and_reused(client, store):
     first = events(client.post("/api/analysis", json=request))
     review_id = first[-1]["review_id"]
 
-    [listed] = client.get("/api/reviews").json()
-    assert (listed["id"], listed["headers"]["White"], listed["ply_count"]) == (review_id, "A", 2)
     saved = client.get(f"/api/reviews/{review_id}").json()
+    assert saved["headers"]["White"] == "A"
+    assert client.get("/api/reviews/99").status_code == 404
     assert saved["moves"] == [event["move"] for event in first if event["type"] == "move"]
     assert saved["players"] == first[-1]["players"]
     assert saved["opening"] == first[-1]["opening"]
@@ -100,36 +92,26 @@ def test_reviews_are_saved_and_reused(client, store):
     assert events(other)[-1]["type"] == "error"
 
 
-def test_deletes_reviews(client):
-    review_id = events(client.post("/api/analysis", json={"pgn": "1. e4 *"}))[-1]["review_id"]
-    assert client.delete(f"/api/reviews/{review_id}").status_code == 204
-    assert client.get(f"/api/reviews/{review_id}").status_code == 404
-    assert client.delete(f"/api/reviews/{review_id}").status_code == 404
-    assert client.get("/api/reviews").json() == []
+def test_lists_games_and_notes_reviewed_ones(store):
+    pgns = ['[White "A"]\n\n1. e4 *', '[White "A"]\n\n1. d4 *', '[White "A"]\n\n1. c4 *']
 
+    def respond(request):
+        if request.url.path.endswith("archives"):
+            return httpx.Response(200, json={"archives": ["https://x/2026/12"]})
+        return httpx.Response(200, json={"games": [{"rules": "chess", "pgn": p} for p in pgns]})
 
-def test_insights(client):
-    assert client.get("/api/players").json() == []
-    client.post("/api/analysis", json={"pgn": '[White "A & B"]\n[Black "C"]\n\n1. e4 e5 *'})
-    assert client.get("/api/players").json()[0] == {"name": "A & B", "reviews": 1}
-    report = client.get("/api/insights", params={"player": ["A & B", "other"]}).json()
-    assert (report["games"], report["phases"]["opening"]["moves"]) == (1, 1)
-    assert report["sides"]["black"]["games"] == 0
-    assert client.get("/api/insights").status_code == 422
-
-
-def test_downloads_note_reviewed_games(store):
-    pgns = ['[White "A"]\n\n1. e4 *', '[White "A"]\n\n1. d4 *']
-    body = "\n".join(json.dumps({"pgn": pgn}) for pgn in pgns)
-    client = make_client(store, transport=httpx.MockTransport(lambda _: httpx.Response(200, text=body)))
+    config = AppConfig(chesscom=ChessComConfig(page_size=2, max_games=3))
+    client = make_client(store, transport=httpx.MockTransport(respond), config=config)
     client.post("/api/analysis", json={"pgn": pgns[1]})
-    request = {"source": "lichess", "username": "a", "count": 5}
-    games = client.post("/api/downloads", json=request).json()
-    assert [(game["pgn"], game["review_id"]) for game in games] == [(pgns[0], None), (pgns[1], 1)]
 
-    failed = client.post("/api/downloads", json={**request, "username": "../x"})
+    page = client.get("/api/games", params={"username": "a"}).json()
+    assert [(g["pgn"], g["review_id"]) for g in page["games"]] == [(pgns[2], None), (pgns[1], 1)]
+    assert page["next_limit"] == 4
+    rest = client.get("/api/games", params={"username": "a", "limit": 4}).json()
+    assert (len(rest["games"]), rest["next_limit"]) == (3, None)  # no more than max_games
+
+    failed = client.get("/api/games", params={"username": "../x"})
     assert (failed.status_code, "letters" in failed.json()["detail"]) == (502, True)
-    assert client.get("/api/sources").json()["sources"][0] == {"id": "lichess", "label": "Lichess"}
 
 
 def test_analysis_is_shown_even_if_saving_fails(client, store, monkeypatch):
@@ -171,41 +153,3 @@ def test_serves_page_and_pieces(client):
     assert "Chess Analyzer" in client.get("/").text
     assert client.get("/pieces/bQ.svg").headers["content-type"].startswith("image/svg")
     assert client.get("/pieces/xQ.svg").status_code == 404
-
-
-class PunishesF6:
-    """Everything is equal, except that 1...f6 loses three pawns."""
-
-    def evaluate(self, boards):
-        for board in boards:
-            score = Score.cp(300 if board.piece_at(chess.F6) else 0)
-            best = "e2e4" if board.turn else "e7e5"
-            yield PositionEvaluation(score=score, best_line=(MoveNotation(best, best),))
-
-
-def test_practice(store):
-    client = make_client(store, PunishesF6())
-    client.post("/api/analysis", json={"pgn": '[White "A"]\n[Black "Me"]\n\n1. e4 f6 *'})
-    puzzles = lambda: client.get("/api/practice", params={"player": "Me"}).json()  # noqa: E731
-    answer = lambda **data: client.post(  # noqa: E731
-        "/api/practice", json={"review_id": 1, "ply": 2, **data}
-    )
-
-    [puzzle] = puzzles()
-    assert (puzzle["side"], puzzle["status"], len(puzzle["legal_moves"])) == ("black", "new", 20)
-    assert client.get("/api/practice", params={"player": "A"}).json() == []
-
-    wrong = answer(move="f7f6").json()
-    assert (wrong["solved"], wrong["tried"]["classification"]) == (False, "blunder")
-    assert puzzles()[0]["status"] == "missed"
-    # A later try does not count, but the next session's first one does.
-    assert answer(move="e7e5", first_try=False).json()["solved"]
-    assert puzzles()[0]["status"] == "missed"
-    assert answer(move="d7d5").json()["solved"]  # not the engine's move, but as good
-    assert puzzles()[0]["status"] == "solved"
-
-    shown = answer(move=None).json()
-    assert (shown["solved"], shown["tried"], shown["original"]["best"]["uci"]) == (False, None, "e7e5")
-    assert answer(move="e7e4").status_code == 400
-    assert answer(move="nonsense").status_code == 400
-    assert answer(ply=9, move="e7e5").status_code == 404

@@ -105,48 +105,19 @@ class MatePenaltyConfig:
 
 
 @dataclass(frozen=True, slots=True)
-class InsightsConfig:
-    """How moves are grouped into phases. Pieces exclude kings and pawns."""
+class ChessComConfig:
+    """Listing a player's games."""
 
-    opening_moves: int = 10  # the opening lasts at most this long
-    middlegame_pieces: int = 10  # or until this few pieces are left
-    endgame_pieces: int = 6  # the endgame starts at this few
-    min_moves: int = 20  # needed in a phase before calling it a weakness
-    costliest_moves: int = 10  # how many to list
-    openings: int = 10  # how many to list, most played first
-    progress_periods: int = 24  # how many months or weeks to look back
-    min_games: int = 5  # needed in a month or week to take its numbers seriously
-
-    def __post_init__(self) -> None:
-        for item in fields(self):
-            _require_positive_int(f"insights.{item.name}", getattr(self, item.name))
-        if not self.endgame_pieces < self.middlegame_pieces:
-            raise ConfigError("insights.endgame_pieces must be below middlegame_pieces")
-
-
-@dataclass(frozen=True, slots=True)
-class PracticeConfig:
-    include_inaccuracies: bool = False  # mistakes and blunders always are
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.include_inaccuracies, bool):
-            raise ConfigError("practice.include_inaccuracies must be true or false")
-
-
-@dataclass(frozen=True, slots=True)
-class OnlineConfig:
-    """Importing games from chess sites."""
-
-    default_games: int = 20
-    max_games: int = 100
+    page_size: int = 20  # games shown at first, and added by "Show more"
+    max_games: int = 100  # most to list
     timeout_seconds: float = 30
 
     def __post_init__(self) -> None:
-        _require_positive_int("online.default_games", self.default_games)
-        _require_positive_int("online.max_games", self.max_games)
-        _require_positive_number("online.timeout_seconds", self.timeout_seconds)
-        if self.default_games > self.max_games:
-            raise ConfigError("online.default_games cannot be above max_games")
+        _require_positive_int("chesscom.page_size", self.page_size)
+        _require_positive_int("chesscom.max_games", self.max_games)
+        _require_positive_number("chesscom.timeout_seconds", self.timeout_seconds)
+        if self.page_size > self.max_games:
+            raise ConfigError("chesscom.page_size cannot be above max_games")
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,9 +147,7 @@ class AppConfig:
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
     win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
     mate_penalties: MatePenaltyConfig = field(default_factory=MatePenaltyConfig)
-    insights: InsightsConfig = field(default_factory=InsightsConfig)
-    practice: PracticeConfig = field(default_factory=PracticeConfig)
-    online: OnlineConfig = field(default_factory=OnlineConfig)
+    chesscom: ChessComConfig = field(default_factory=ChessComConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
 
@@ -189,9 +158,7 @@ _SECTIONS = {
     "classification": ClassificationConfig,
     "win_probability": WinProbabilityConfig,
     "mate_penalties": MatePenaltyConfig,
-    "insights": InsightsConfig,
-    "practice": PracticeConfig,
-    "online": OnlineConfig,
+    "chesscom": ChessComConfig,
     "web": WebConfig,
     "storage": StorageConfig,
 }

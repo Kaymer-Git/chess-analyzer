@@ -15,7 +15,7 @@ from chess_analyzer.models import (
 )
 from chess_analyzer.pgn_loader import load_games
 from chess_analyzer.service import create_judge
-from chess_analyzer.storage import ReviewStore
+from chess_analyzer.storage import ReviewStore, SavedReview
 
 [GAME] = load_games("1. e4 *")
 MOVE = MoveNotation("e4", "e2e4")
@@ -53,7 +53,7 @@ def test_same_game_and_settings_is_stored_once(tmp_path):
     first = store.save(GAME, {"depth": 1}, ANALYSIS)
     assert store.save(GAME, {"depth": 1}, ANALYSIS) == first
     deeper = store.save(GAME, {"depth": 2}, ANALYSIS)
-    assert [info.id for info in store.list()] == [deeper, first]
+    assert deeper != first and store.get(first) and store.get(deeper)
 
 
 def test_upgrades_version_1_files(tmp_path):
@@ -79,10 +79,9 @@ def test_upgrades_version_1_files(tmp_path):
     db.close()
 
     store = ReviewStore(path)
-    [info] = store.list()  # the two differed only in thresholds: the newest stays
-    assert (info.id, info.settings) == (2, engine)
-    assert store.find(GAME, engine).game == EVALUATED
-    assert [info.id for info in ReviewStore(path).list()] == [2]  # and only upgrades once
+    assert store.get(1) is None  # the two differed only in thresholds: the newest stays
+    assert store.find(GAME, engine) == SavedReview(2, EVALUATED)
+    assert ReviewStore(path).get(2) == SavedReview(2, EVALUATED)  # and only upgrades once
 
 
 def test_unusable_files_are_reported(tmp_path):

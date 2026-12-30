@@ -9,52 +9,63 @@
   <script type="module" src="/js/app.js"></script>
 </head>
 <body>
-  <header><nav aria-label="Pages"><a href="/" aria-current="page">Review</a><a href="/import.html">Import</a><a href="/insights.html">Insights</a><a href="/practice.html">Practise</a></nav></header>
+  <header>
+    <h1><a href="#">Chess Analyzer</a></h1>
+    <div class="account" id="account" hidden>
+      <span id="account-name"></span>
+      <button id="disconnect">Change user</button>
+    </div>
+  </header>
   <main>
-    <section class="stage" aria-label="Board">
-      <p class="player" id="player-top"></p>
-      <div class="board-row">
-        <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
-        <div class="board" id="board" role="img"></div>
-      </div>
-      <p class="player" id="player-bottom"></p>
-      <nav class="controls" aria-label="Moves">
-        <button id="first" title="Start (Home)" aria-label="Start">⏮</button>
-        <button id="previous" title="Previous (←)" aria-label="Previous move">◀</button>
-        <button id="next" title="Next (→)" aria-label="Next move">▶</button>
-        <button id="last" title="End (End)" aria-label="Last move">⏭</button>
-        <button id="flip" title="Flip board (F)">Flip</button>
-      </nav>
+    <section class="connect panel" id="connect" hidden>
+      <h2>Connect to Chess.com</h2>
+      <p class="soft">Enter your username to review your games. No password is needed, because games on Chess.com are public.</p>
+      <form id="connect-form">
+        <label for="username">Chess.com username</label>
+        <input id="username" required autocomplete="off" autocapitalize="none" spellcheck="false">
+        <button class="primary" id="connect-button">Show my games</button>
+      </form>
+      <p id="connect-error" class="error" role="alert" hidden></p>
     </section>
 
-    <section class="panel" aria-label="Review">
-      <details id="input" open>
-        <summary>Load a game</summary>
-        <form id="form">
-          <textarea id="pgn" rows="7" required spellcheck="false" aria-label="PGN"
-            placeholder="Paste a PGN here"></textarea>
-          <label id="game-choice" hidden>Game <select id="game"></select></label>
-          <div class="actions">
-            <button class="primary">Analyse</button>
-            <label class="button">Open file<input type="file" id="file" accept=".pgn,.txt"></label>
-            <button type="button" id="sample">Use sample game</button>
-          </div>
-        </form>
-      </details>
-      <details id="history" hidden>
-        <summary>Past reviews</summary>
-        <ul class="history" id="history-list"></ul>
-      </details>
-      <p id="error" class="error" role="alert" hidden></p>
-      <progress id="progress" aria-label="Analysis progress" hidden></progress>
-      <div id="review" hidden>
+    <section class="games" id="games" hidden>
+      <div class="games-title">
+        <h2>Your recent games</h2>
+        <button id="refresh">Refresh</button>
+      </div>
+      <p id="games-error" class="error" role="alert" hidden></p>
+      <p id="games-status" class="soft" role="status"></p>
+      <ul class="game-list" id="game-list"></ul>
+      <button id="more" hidden>Show more</button>
+    </section>
+
+    <div class="review" id="review" hidden>
+      <section class="stage" aria-label="Board">
+        <p class="player" id="player-top"></p>
+        <div class="board-row">
+          <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
+          <div class="board" id="board" role="img"></div>
+        </div>
+        <p class="player" id="player-bottom"></p>
+        <nav class="controls" aria-label="Moves">
+          <button id="first" title="Start (Home)" aria-label="Start">⏮</button>
+          <button id="previous" title="Previous (←)" aria-label="Previous move">◀</button>
+          <button id="next" title="Next (→)" aria-label="Next move">▶</button>
+          <button id="last" title="End (End)" aria-label="Last move">⏭</button>
+          <button id="flip" title="Flip board (F)">Flip</button>
+        </nav>
+      </section>
+      <section class="panel" aria-label="Review">
+        <a class="back" href="#">← All games</a>
+        <p id="review-error" class="error" role="alert" hidden></p>
+        <progress id="progress" aria-label="Analysis progress" hidden></progress>
         <p class="opening" id="opening"></p>
         <div class="graph" id="graph"></div>
         <div class="verdict" id="verdict" aria-live="polite"></div>
         <ol class="moves" id="moves"></ol>
         <table id="summary" hidden></table>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 </body>
 </html>

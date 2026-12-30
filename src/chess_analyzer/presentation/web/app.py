@@ -14,10 +14,11 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from starlette.types import Receive, Scope, Send
 
 from chess_analyzer.analyzer import GameAnalyzer, build_analysis
+from chess_analyzer.chesscom import USER_AGENT, recent_games
 from chess_analyzer.config import AppConfig
 from chess_analyzer.errors import (
     ChessAnalyzerError,
@@ -26,40 +27,18 @@ from chess_analyzer.errors import (
     SourceError,
     StorageError,
 )
-from chess_analyzer.insights import Insights, find_insights
 from chess_analyzer.models import GameAnalysis, Side
-from chess_analyzer.online import SOURCES, USER_AGENT, download_games
 from chess_analyzer.openings import find_opening
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
-from chess_analyzer.player_games import PlayerCount, collect_games, list_players
-from chess_analyzer.practice import Puzzle, find_puzzles, is_solution, puzzle_key
-from chess_analyzer.sample import SAMPLE_PGN
 from chess_analyzer.service import create_judge, engine_settings
 from chess_analyzer.statistics import summarize_player
-from chess_analyzer.storage import ReviewInfo, ReviewStore
+from chess_analyzer.storage import ReviewStore
 
 STATIC_FILES = Path(__file__).parent / "static"
 
 
 class PgnRequest(BaseModel):
     pgn: str
-
-
-class AnalysisRequest(PgnRequest):
-    game: int = 1
-
-
-class DownloadRequest(BaseModel):
-    source: str
-    username: str
-    count: int = Field(gt=0)
-
-
-class PracticeAnswer(BaseModel):
-    review_id: int
-    ply: int
-    move: str | None = None  # UCI; None gives up and asks for the solution
-    first_try: bool = True  # only the first try counts as progress
 
 
 class EventStream(StreamingResponse):
@@ -106,26 +85,41 @@ def create_app(
     def report_download_failure(_: Request, error: SourceError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=502)
 
-    @app.get("/api/sample")
-    def sample() -> dict[str, str]:
-        return {"pgn": SAMPLE_PGN}
-
-    @app.post("/api/games")
-    def list_games(request: PgnRequest) -> list[dict[str, str]]:
-        """The headers of each game, so the user can choose one."""
-        return [game.headers for game in load_games(request.pgn)]
+    @app.get("/api/games")
+    def games(
+        username: str, limit: Annotated[int, Query(gt=0)] = config.chesscom.page_size
+    ) -> dict[str, Any]:
+        """A player's recent Chess.com games, noting which are reviewed already."""
+        limit = min(limit, config.chesscom.max_games)
+        with httpx.Client(
+            timeout=config.chesscom.timeout_seconds,
+            headers={"User-Agent": USER_AGENT},
+            follow_redirects=True,
+            transport=http_transport,
+        ) as client:
+            found = recent_games(client, username, limit)
+        reviews = [store.find(item.game, settings) for item in found]
+        more = len(found) == limit < config.chesscom.max_games
+        return {
+            "games": [
+                {
+                    "pgn": item.pgn,
+                    "headers": item.game.headers,
+                    "ply_count": len(item.game.moves),
+                    "review_id": review.id if review else None,
+                }
+                for item, review in zip(found, reviews, strict=True)
+            ],
+            "next_limit": limit + config.chesscom.page_size if more else None,
+        }
 
     @app.post("/api/analysis")
-    def analyze(request: AnalysisRequest) -> StreamingResponse:
-        game = select_game(load_games(request.pgn), request.game)
+    def analyze(request: PgnRequest) -> StreamingResponse:
+        game = select_game(load_games(request.pgn), 1)
         saved = store.find(game, settings)
         if saved is not None:
             return EventStream(_replay(saved.id, judge.judge_game(saved.game)))
         return EventStream(_analyze_and_save(game, analyzer, store, settings))
-
-    @app.get("/api/reviews")
-    def list_reviews() -> list[ReviewInfo]:
-        return store.list()
 
     @app.get("/api/reviews/{review_id}")
     def get_review(review_id: int) -> dict[str, Any]:
@@ -134,79 +128,6 @@ def create_app(
             raise HTTPException(404, "This review no longer exists")
         analysis = judge.judge_game(review.game)
         return {"id": review.id, **asdict(analysis), **_overview(analysis)}
-
-    @app.delete("/api/reviews/{review_id}", status_code=204)
-    def delete_review(review_id: int) -> None:
-        if not store.delete(review_id):
-            raise HTTPException(404, "This review no longer exists")
-
-    @app.get("/api/sources")
-    def sources() -> dict[str, Any]:
-        return {
-            "sources": [{"id": key, "label": source.label} for key, source in SOURCES.items()],
-            "default_games": config.online.default_games,
-            "max_games": config.online.max_games,
-        }
-
-    @app.post("/api/downloads")
-    def download(request: DownloadRequest) -> list[dict[str, Any]]:
-        """Recent games to choose from, noting which are reviewed already."""
-        with httpx.Client(
-            timeout=config.online.timeout_seconds,
-            headers={"User-Agent": USER_AGENT},
-            follow_redirects=True,
-            transport=http_transport,
-        ) as client:
-            count = min(request.count, config.online.max_games)
-            games = download_games(client, request.source, request.username, count)
-        reviews = [store.find(item.game, settings) for item in games]
-        return [
-            {
-                "pgn": item.pgn,
-                "headers": item.game.headers,
-                "ply_count": len(item.game.moves),
-                "review_id": review.id if review else None,
-            }
-            for item, review in zip(games, reviews, strict=True)
-        ]
-
-    @app.get("/api/players")
-    def players() -> list[PlayerCount]:
-        return list_players(store)
-
-    @app.get("/api/insights")
-    def insights(player: Annotated[list[str], Query(min_length=1)]) -> Insights:
-        """Patterns for one person, who may appear under several names."""
-        return find_insights(collect_games(store, judge, player), player, config.insights)
-
-    @app.get("/api/practice")
-    def practice(player: Annotated[list[str], Query(min_length=1)]) -> list[Puzzle]:
-        games = collect_games(store, judge, player)
-        return find_puzzles(games, player, store.practice_results(), config)
-
-    @app.post("/api/practice")
-    def answer(request: PracticeAnswer) -> dict[str, Any]:
-        """Judge a move. Anything about as good as the engine's choice is a solution."""
-        review = store.get(request.review_id)
-        moves = review.game.moves if review else ()
-        original = next((move for move in moves if move.ply == request.ply), None)
-        if original is None:
-            raise HTTPException(404, "This review no longer exists")
-
-        tried = None
-        if request.move is not None:
-            try:
-                tried = analyzer.try_move(original, request.move)
-            except ValueError:
-                raise HTTPException(400, "That move is not legal here") from None
-        solved = tried is not None and is_solution(tried)
-        if request.first_try:
-            store.record_practice(puzzle_key(original), solved)
-        return {
-            "solved": solved,
-            "tried": asdict(tried) if tried else None,
-            "original": asdict(judge.judge(original)),
-        }
 
     @app.get("/pieces/{name}.svg")
     def piece(name: str) -> Response:
