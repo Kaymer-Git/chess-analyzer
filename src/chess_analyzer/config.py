@@ -114,6 +114,8 @@ class InsightsConfig:
     min_moves: int = 20  # needed in a phase before calling it a weakness
     costliest_moves: int = 10  # how many to list
     openings: int = 10  # how many to list, most played first
+    progress_periods: int = 24  # how many months or weeks to look back
+    min_games: int = 5  # needed in a month or week to take its numbers seriously
 
     def __post_init__(self) -> None:
         for item in fields(self):

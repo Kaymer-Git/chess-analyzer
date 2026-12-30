@@ -96,7 +96,7 @@ progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }
   width: 9px; height: 9px; margin: -4.5px; border-radius: 50%;
   background: var(--tag); box-shadow: 0 0 0 1.5px #222;
 }
-.graph .tip {
+.tip {
   position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap;
   background: var(--ink); color: var(--surface); font-size: 12px; padding: 3px 8px; border-radius: 4px;
   pointer-events: none; z-index: 1;
@@ -200,6 +200,19 @@ legend { float: left; width: 100%; padding: 0 0 8px; font-weight: 600; }
 .insights table { margin-top: 4px; }
 .insights tbody tr + tr > * { border-top: 1px solid var(--line); }
 .insights td, .insights th { padding: 6px; overflow-wrap: normal; }
+.line-chart { margin: 14px 0; }
+.line-chart figcaption { font-weight: 600; font-size: 14px; }
+.plot { position: relative; min-height: 170px; border-radius: 4px; }
+.plot svg { display: block; }
+.plot text { fill: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.plot .latest { fill: var(--ink); font-weight: 600; }
+.plot .grid { stroke: var(--line); }
+.plot .crosshair { stroke: var(--ink-soft); }
+.plot .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; paint-order: stroke; }
+.plot .hollow { fill: var(--surface); stroke: var(--accent); }
+.plot .tip { bottom: calc(100% - 8px); }
+.toggle button[aria-pressed="true"] { background: var(--selected); font-weight: 600; }
 .loss-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .loss-bar span { width: 110px; height: 10px; }
 .loss-bar i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }

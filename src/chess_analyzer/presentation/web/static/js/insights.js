@@ -3,6 +3,7 @@ import { fetchInsights } from "./api.js";
 import { el } from "./dom.js";
 import { reviewLink } from "./links.js";
 import { chosenNames, setUpPlayerPicker } from "./players.js";
+import { progressSection } from "./progress.js";
 import { TAGS, badge, moveLabel } from "./score.js";
 
 const ERROR_TAGS = ["inaccuracy", "mistake", "blunder"];
@@ -37,6 +38,7 @@ async function refresh() {
 function sections(insights) {
   return [
     section("Overview", el("p", {}, headline(insights)), sidesTable(insights.sides)),
+    section("Progress", ...progressSection(insights.progress, table)),
     section("By game phase", groupTable("Phase", insights.phases), el("p", { className: "soft" },
       ERROR_TAGS.map((tag) => `${TAGS[tag].symbol} ${TAGS[tag].label.toLowerCase()}`).join(", "))),
     section("By opening", ...openings(insights.openings)),

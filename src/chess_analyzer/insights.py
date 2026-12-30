@@ -12,6 +12,7 @@ from chess_analyzer.config import InsightsConfig
 from chess_analyzer.models import AnalyzedMove, Classification, MateEvent, Side
 from chess_analyzer.openings import find_opening
 from chess_analyzer.player_games import NAME_HEADERS, ReviewedGame, sides_played
+from chess_analyzer.progress import Progress, find_progress
 from chess_analyzer.statistics import summarize_player
 
 ERRORS = (Classification.INACCURACY, Classification.MISTAKE, Classification.BLUNDER)
@@ -91,6 +92,7 @@ class Insights:
     pieces: Mapping[Piece, MoveGroup]
     mates: Mapping[MateEvent, int]
     openings: tuple[OpeningRecord, ...]
+    progress: Progress
     costliest_moves: tuple[CostlyMove, ...]
 
 
@@ -125,6 +127,7 @@ def find_insights(
         pieces={piece: _summarize(moves) for piece, moves in by_piece.items()},
         mates={event: mates[event] for event in MateEvent},
         openings=_opening_records(games, names, config),
+        progress=find_progress(games, names, config),
         costliest_moves=tuple(errors[: config.costliest_moves]),
     )
 

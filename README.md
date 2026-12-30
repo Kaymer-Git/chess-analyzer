@@ -45,7 +45,7 @@ are left out.
 
 The **Insights** page looks for patterns across your saved reviews. Tick the
 names you play under to see your results and accuracy with each colour and
-opening, how much you lose per phase and per piece, and your costliest moves, each linked to its
+opening, your progress by month or week, how much you lose per phase and per piece, and your costliest moves, each linked to its
 position. A game reviewed at several depths counts once, at the deepest.
 
 The **Practise** page turns your own mistakes and blunders into puzzles. Drag a
@@ -117,6 +117,7 @@ src/chess_analyzer/
   player_games.py   Finds one person's games among saved reviews
   openings.py       Opening names, looked up by position in openings.tsv
   insights.py       Patterns across those games
+  progress.py       Accuracy and mistakes by month and week
   practice.py       Puzzles from those games
   serialization.py  Evaluated game <-> plain JSON data
   storage.py        Saved reviews (SQLite)
