@@ -56,16 +56,29 @@ class ClassificationConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class WebConfig:
+    host: str = "127.0.0.1"
+    port: int = 8000
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.host, str) or not self.host:
+            raise ConfigError("web.host must be a non-empty string")
+        _require_positive_int("web.port", self.port)
+
+
+@dataclass(frozen=True, slots=True)
 class AppConfig:
     engine: EngineConfig = field(default_factory=EngineConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
+    web: WebConfig = field(default_factory=WebConfig)
 
 
 _SECTIONS = {
     "engine": EngineConfig,
     "evaluation": EvaluationConfig,
     "classification": ClassificationConfig,
+    "web": WebConfig,
 }
 
 

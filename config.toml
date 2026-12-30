@@ -19,3 +19,7 @@ score_cap = 1000
 inaccuracy = 50
 mistake = 100
 blunder = 200
+
+[web]
+host = "127.0.0.1"                # only reachable from this computer
+port = 8000

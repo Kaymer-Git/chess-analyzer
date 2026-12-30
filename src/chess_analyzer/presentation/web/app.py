@@ -1,0 +1,116 @@
+"""The web API. Analysis results are streamed as one JSON object per line."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+import chess
+import chess.svg
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from starlette.types import Receive, Scope, Send
+
+from chess_analyzer.analyzer import GameAnalyzer
+from chess_analyzer.errors import ChessAnalyzerError, PgnError
+from chess_analyzer.models import GameAnalysis, Side
+from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
+from chess_analyzer.sample import SAMPLE_PGN
+from chess_analyzer.statistics import summarize_player
+
+STATIC_FILES = Path(__file__).parent / "static"
+
+AnalyzerFactory = Callable[[], AbstractContextManager[GameAnalyzer]]
+
+
+class PgnRequest(BaseModel):
+    pgn: str
+
+
+class AnalysisRequest(PgnRequest):
+    game: int = 1
+
+
+class EventStream(StreamingResponse):
+    """Sends events as lines of JSON, and stops producing them if the client leaves."""
+
+    def __init__(self, events: Generator[dict[str, Any], None, None]) -> None:
+        self._events = events
+        lines = (json.dumps(event) + "\n" for event in events)
+        super().__init__(lines, media_type="application/x-ndjson")
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Starlette doesn't close the generator itself, which would leave
+            # the engine running after the browser disconnects.
+            self._events.close()
+
+
+def create_app(analyzer_factory: AnalyzerFactory) -> FastAPI:
+    app = FastAPI(title="Chess Analyzer")
+
+    @app.exception_handler(PgnError)
+    def report_bad_pgn(_: Request, error: PgnError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=400)
+
+    @app.get("/api/sample")
+    def sample() -> dict[str, str]:
+        return {"pgn": SAMPLE_PGN}
+
+    @app.post("/api/games")
+    def list_games(request: PgnRequest) -> list[dict[str, str]]:
+        """The headers of each game, so the user can choose one."""
+        return [game.headers for game in load_games(request.pgn)]
+
+    @app.post("/api/analysis")
+    def analyze(request: AnalysisRequest) -> StreamingResponse:
+        game = select_game(load_games(request.pgn), request.game)
+        return EventStream(_events(game, analyzer_factory))
+
+    @app.get("/pieces/{name}.svg")
+    def piece(name: str) -> Response:
+        """Piece artwork by colour and letter, e.g. wN or bQ."""
+        color, letter = name[:1], name[1:]
+        if color not in ("w", "b") or letter not in tuple("PNBRQK"):
+            raise HTTPException(404, "No such piece")
+        symbol = letter if color == "w" else letter.lower()
+        return Response(
+            chess.svg.piece(chess.Piece.from_symbol(symbol)),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "max-age=86400"},
+        )
+
+    app.mount("/", StaticFiles(directory=STATIC_FILES, html=True))
+    return app
+
+
+def _events(game: LoadedGame, analyzer_factory: AnalyzerFactory) -> Generator[dict[str, Any], None, None]:
+    yield {
+        "type": "start",
+        "headers": game.headers,
+        "initial_fen": game.initial_board.fen(),
+        "total_moves": len(game.moves),
+    }
+    moves = []
+    try:
+        with analyzer_factory() as analyzer:
+            for move in analyzer.iter_moves(game):
+                moves.append(move)
+                yield {"type": "move", "move": asdict(move)}
+    except ChessAnalyzerError as error:
+        # The response has already started, so the status code can't change.
+        yield {"type": "error", "message": str(error)}
+        return
+    analysis = GameAnalysis(headers=game.headers, moves=tuple(moves))
+    yield {
+        "type": "done",
+        "players": {side.value: asdict(summarize_player(analysis, side)) for side in Side},
+    }

@@ -1,0 +1,38 @@
+// Talks to the server. Nothing else in the front end knows the URLs.
+
+export async function fetchSample() {
+  return (await (await checked(await fetch("/api/sample"))).json()).pgn;
+}
+
+export async function listGames(pgn, signal) {
+  return (await post("/api/games", { pgn }, signal)).json();
+}
+
+/** Yields analysis events as the engine produces them. */
+export async function* streamAnalysis(pgn, game, signal) {
+  const response = await post("/api/analysis", { pgn, game }, signal);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const lines = (buffer + value).split("\n");
+    buffer = lines.pop();
+    for (const line of lines) yield JSON.parse(line);
+  }
+}
+
+async function post(url, body, signal) {
+  return checked(await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  }));
+}
+
+async function checked(response) {
+  if (response.ok) return response;
+  const { detail } = await response.json().catch(() => ({}));
+  throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status})`);
+}

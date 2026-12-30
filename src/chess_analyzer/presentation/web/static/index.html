@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Analyzer</title>
+  <link rel="icon" href="/pieces/wN.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <main>
+    <section class="stage" aria-label="Board">
+      <p class="player" id="player-top"></p>
+      <div class="board-row">
+        <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
+        <div class="board" id="board" role="img"></div>
+      </div>
+      <p class="player" id="player-bottom"></p>
+      <nav class="controls" aria-label="Moves">
+        <button id="first" title="Start (Home)" aria-label="Start">⏮</button>
+        <button id="previous" title="Previous (←)" aria-label="Previous move">◀</button>
+        <button id="next" title="Next (→)" aria-label="Next move">▶</button>
+        <button id="last" title="End (End)" aria-label="Last move">⏭</button>
+        <button id="flip" title="Flip board (F)">Flip</button>
+      </nav>
+    </section>
+
+    <section class="panel" aria-label="Review">
+      <details id="input" open>
+        <summary>Load a game</summary>
+        <form id="form">
+          <textarea id="pgn" rows="7" required spellcheck="false" aria-label="PGN"
+            placeholder="Paste a PGN here"></textarea>
+          <label id="game-choice" hidden>Game <select id="game"></select></label>
+          <div class="actions">
+            <button class="primary">Analyse</button>
+            <label class="button">Open file<input type="file" id="file" accept=".pgn,.txt"></label>
+            <button type="button" id="sample">Use sample game</button>
+          </div>
+        </form>
+      </details>
+      <p id="error" class="error" role="alert" hidden></p>
+      <progress id="progress" aria-label="Analysis progress" hidden></progress>
+      <div id="review" hidden>
+        <div class="graph" id="graph"></div>
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+        <ol class="moves" id="moves"></ol>
+        <table id="summary" hidden></table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,194 @@
+// Holds the page state and connects the views to the server.
+import { fetchSample, listGames, streamAnalysis } from "./api.js";
+import { renderBoard } from "./board.js";
+import { el } from "./dom.js";
+import { EvaluationGraph } from "./graph.js";
+import { MoveList, renderSummary, renderVerdict } from "./review.js";
+import { formatScore, whiteChances } from "./score.js";
+
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  headers: {},
+  initialFen: START_FEN,
+  total: 0,
+  moves: [],
+  index: 0, // 0 is the starting position, n is after the nth half-move
+  flipped: false,
+};
+let request = new AbortController();
+
+const graph = new EvaluationGraph($("graph"), goTo);
+const moveList = new MoveList($("moves"), goTo);
+
+function goTo(index) {
+  state.index = Math.max(0, Math.min(state.moves.length, index));
+  moveList.select(state.index);
+  graph.select(state.index);
+  showPosition();
+}
+
+function showPosition() {
+  const { moves, index, flipped, headers } = state;
+  const move = moves[index - 1];
+  const score = move ? move.score_after : moves[0]?.score_before;
+
+  renderBoard($("board"), {
+    fen: move ? move.fen_after : state.initialFen,
+    flipped,
+    lastMove: move?.played.uci,
+    arrow: move && move.classification !== "best" ? move.best.uci : null,
+  });
+  $("board").setAttribute("aria-label", move ? `Position after ${move.played.san}` : "Starting position");
+  renderEvalBar(score);
+  renderVerdict($("verdict"), move);
+
+  const names = [headers.Black ?? "Black", headers.White ?? "White"];
+  if (flipped) names.reverse();
+  [$("player-top").textContent, $("player-bottom").textContent] = names;
+  $("first").disabled = $("previous").disabled = index === 0;
+  $("next").disabled = $("last").disabled = index >= moves.length;
+}
+
+function renderEvalBar(score) {
+  const bar = $("eval-bar");
+  const chances = score ? whiteChances(score) : 50;
+  bar.firstElementChild.style.height = `${chances}%`;
+  bar.lastElementChild.textContent = score ? formatScore(score, 1) : "";
+  bar.classList.toggle("black-ahead", chances < 50);
+  bar.classList.toggle("flipped", state.flipped);
+  bar.setAttribute("aria-label", score ? `Evaluation ${formatScore(score)}` : "No evaluation yet");
+}
+
+/** Cancel whatever is running and return the signal for the next request. */
+function restart() {
+  request.abort();
+  request = new AbortController();
+  $("progress").hidden = true;
+  showError(null);
+  return request.signal;
+}
+
+async function submit() {
+  const signal = restart();
+  const pgn = $("pgn").value;
+  try {
+    const choosing = !$("game-choice").hidden;
+    if (!choosing) {
+      const games = await listGames(pgn, signal);
+      if (games.length > 1) return offerGames(games);
+    }
+    await analyse(pgn, choosing ? Number($("game").value) : 1, signal);
+  } catch (error) {
+    if (signal.aborted) return; // replaced by a newer request
+    $("progress").hidden = true;
+    showError(error.message);
+  }
+}
+
+function offerGames(games) {
+  $("game").replaceChildren(...games.map((game, i) =>
+    el("option", { value: i + 1 }, `${i + 1}. ${game.White} vs ${game.Black} (${game.Result})`)));
+  $("game-choice").hidden = false;
+  $("game").focus();
+}
+
+async function analyse(pgn, game, signal) {
+  let finished = false;
+  for await (const event of streamAnalysis(pgn, game, signal)) {
+    if (event.type === "start") {
+      begin(event);
+    } else if (event.type === "move") {
+      addMove(event.move);
+    } else if (event.type === "done") {
+      finished = true;
+      renderSummary($("summary"), event.players, state.headers);
+      $("summary").hidden = false;
+    } else if (event.type === "error") {
+      throw new Error(event.message);
+    }
+  }
+  if (!finished) throw new Error("The connection was lost before the analysis finished.");
+  $("progress").hidden = true;
+}
+
+function begin({ headers, initial_fen, total_moves }) {
+  Object.assign(state, { headers, initialFen: initial_fen, total: total_moves, moves: [] });
+  $("input").open = false;
+  $("review").hidden = false;
+  $("summary").hidden = true;
+  $("progress").hidden = false;
+  $("progress").max = total_moves;
+  $("progress").value = 0;
+  moveList.clear();
+  graph.render([], total_moves);
+  goTo(0);
+}
+
+function addMove(move) {
+  state.moves.push(move);
+  $("progress").value = move.ply;
+  moveList.add(move);
+  graph.render(state.moves, state.total);
+  showPosition();
+}
+
+function showError(message) {
+  $("error").textContent = message ?? "";
+  $("error").hidden = !message;
+}
+
+function setPgn(text) {
+  $("pgn").value = text;
+  $("game-choice").hidden = true;
+}
+
+function flip() {
+  state.flipped = !state.flipped;
+  showPosition();
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  submit();
+});
+$("pgn").addEventListener("input", () => ($("game-choice").hidden = true));
+$("file").addEventListener("change", async ({ target }) => {
+  const [file] = target.files;
+  if (!file) return;
+  setPgn(await file.text());
+  target.value = ""; // so the same file can be chosen again
+  submit();
+});
+$("sample").addEventListener("click", async () => {
+  try {
+    setPgn(await fetchSample());
+    submit();
+  } catch (error) {
+    showError(error.message);
+  }
+});
+
+$("first").addEventListener("click", () => goTo(0));
+$("previous").addEventListener("click", () => goTo(state.index - 1));
+$("next").addEventListener("click", () => goTo(state.index + 1));
+$("last").addEventListener("click", () => goTo(state.moves.length));
+$("flip").addEventListener("click", flip);
+
+document.addEventListener("keydown", (event) => {
+  if (event.target.matches("textarea, select, input") || event.ctrlKey || event.metaKey || event.altKey) return;
+  const actions = {
+    ArrowLeft: () => goTo(state.index - 1),
+    ArrowRight: () => goTo(state.index + 1),
+    Home: () => goTo(0),
+    End: () => goTo(state.moves.length),
+    f: flip,
+  };
+  const action = actions[event.key];
+  if (!action) return;
+  event.preventDefault();
+  action();
+});
+
+showPosition();

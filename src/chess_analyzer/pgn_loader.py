@@ -41,6 +41,13 @@ def load_games(pgn_text: str) -> list[LoadedGame]:
     return games
 
 
+def select_game(games: list[LoadedGame], number: int) -> LoadedGame:
+    """Pick a game by its position in the PGN, counting from 1."""
+    if not 1 <= number <= len(games):
+        raise PgnError(f"Game {number} does not exist; the PGN has {len(games)} game(s)")
+    return games[number - 1]
+
+
 def _convert(game: chess.pgn.Game, number: int) -> LoadedGame:
     # python-chess records problems and truncates the game instead of raising.
     if game.errors:

@@ -1,7 +1,8 @@
 # Chess Analyzer
 
 Reviews a chess game move by move with Stockfish: evaluation before and after
-each move, the engine's preferred move, centipawn loss and a verdict.
+each move, the engine's preferred move, centipawn loss and a verdict. Use it in
+the browser or the terminal.
 
 ## Setup
 
@@ -15,7 +16,21 @@ each move, the engine's preferred move, centipawn loss and a verdict.
 Without uv: `pip install -e .` in a virtual environment (Python 3.11+), then run
 `chess-analyzer` directly.
 
-## Usage
+## Web app
+
+```bash
+uv run chess-analyzer-web
+```
+
+Then open <http://127.0.0.1:8000>. Paste a PGN, open a file or use the sample
+game; moves appear as they are analysed. Step through with the arrow keys, or
+click the graph or move list. `F` flips the board, and the green arrow shows the
+engine's choice when a different move was played.
+
+It listens only on your own computer. There are no accounts or usage limits, so
+add those before exposing it to a network (`[web]` in `config.toml`).
+
+## Command line
 
 ```bash
 uv run chess-analyzer                          # built-in sample game
@@ -54,13 +69,22 @@ src/chess_analyzer/
   evaluation.py     Centipawn loss; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
-  presentation/     Output only (console today)
-  cli.py            Wires the modules together
+  service.py        Assembles a ready analyzer from settings, for any UI
+  options.py        Command-line options shared by both commands
+  cli.py            Console command
+  presentation/
+    console.py      Terminal report
+    web/
+      server.py     Web command
+      app.py        JSON API, streaming one event per line
+      static/       Page, styles and JavaScript modules (no build step)
 ```
 
 Where to extend:
 
-- **Web UI**: consume `GameAnalyzer.iter_moves()`, which yields each move as it
-  is analysed. The models contain no engine objects, so they serialise easily.
+- **Another interface**: call `open_analyzer()` and consume `iter_moves()`, which
+  yields each move as it is analysed.
+- **Web features**: each file in `static/js` is one view (`board`, `graph`,
+  `review`); `app.js` holds the state and connects them.
 - **Different classification** (e.g. win probability): implement `MoveClassifier`.
 - **Different engine or a cache**: implement `PositionEvaluator`.
