@@ -17,6 +17,10 @@ class EngineError(ChessAnalyzerError):
     """The chess engine could not be started or stopped responding."""
 
 
+class EngineNotInstalledError(EngineError):
+    """No engine was found, and none was asked for by name."""
+
+
 class StorageError(ChessAnalyzerError):
     """Saved reviews could not be read or written."""
 

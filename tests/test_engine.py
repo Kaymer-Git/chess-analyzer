@@ -30,7 +30,7 @@ def sample_positions():
 @pytest.fixture(scope="module")
 def pool():
     try:
-        find_engine()
+        find_engine(EngineConfig())
     except EngineError:
         pytest.skip("Stockfish is not installed")
     with EnginePool(config()) as running:

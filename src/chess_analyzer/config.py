@@ -25,10 +25,16 @@ class EngineConfig:
     threads: int = 1  # per worker
     hash_mb: int = 32  # per worker
     run_length: int = 4  # neighbouring positions searched in a row by one worker
+    auto_download: bool = True  # get Stockfish if it isn't installed
+    download_dir: str = "~/.chess-analyzer/engines"
 
     def __post_init__(self) -> None:
         if self.path is not None and not isinstance(self.path, str):
             raise ConfigError("engine.path must be a string")
+        if not isinstance(self.auto_download, bool):
+            raise ConfigError("engine.auto_download must be true or false")
+        if not isinstance(self.download_dir, str) or not self.download_dir:
+            raise ConfigError("engine.download_dir must be a non-empty string")
         if self.workers is not None:
             _require_positive_int("engine.workers", self.workers)
         for name in ("depth", "threads", "hash_mb", "run_length"):

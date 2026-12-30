@@ -5,12 +5,14 @@ after each move, the engine's preferred move, centipawn loss and a verdict.
 
 ## Setup
 
-1. Install [uv](https://docs.astral.sh/uv/) (it handles Python and dependencies).
-2. Install Stockfish:
-   - macOS: `brew install stockfish`
-   - Debian/Ubuntu: `sudo apt install stockfish`
-   - Windows: download it from <https://stockfishchess.org/download/> and set
-     `STOCKFISH_PATH` to the `.exe`
+Install [uv](https://docs.astral.sh/uv/). It handles Python and the dependencies.
+
+Stockfish takes care of itself: if it isn't installed, the first start downloads
+the official version 19 (about 80 MB) and keeps it in `~/.chess-analyzer/engines`.
+Installing it yourself works too, for example with `brew install stockfish` or
+`sudo apt install stockfish`, or point `STOCKFISH_PATH` to it. An engine you
+installed is used first. To never download, set `auto_download = false` under
+`[engine]` in `config.toml`.
 
 Without uv: `pip install -e .` in a virtual environment (Python 3.11+), then run
 `chess-analyzer` directly.
@@ -95,6 +97,7 @@ src/chess_analyzer/
   config.py         Settings, defaults, TOML loading
   pgn_loader.py     PGN text -> validated games
   engine.py         Pool of Stockfish processes; PositionEvaluator interface
+  engine_download.py  Installs Stockfish if it is missing
   evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
@@ -107,6 +110,7 @@ src/chess_analyzer/
   cli.py            Console command
   presentation/
     console.py      Terminal report
+    engine_setup.py Shows the engine download in the terminal
     web/
       server.py     Web command
       app.py        JSON API, streaming one event per line
@@ -127,3 +131,6 @@ Where to extend:
 
 Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
 (CC0). `tools/build_openings.py` rebuilds the bundled list.
+
+Analysis is by [Stockfish](https://stockfishchess.org) (GPL-3.0), downloaded from
+its [official releases](https://github.com/official-stockfish/Stockfish/releases).

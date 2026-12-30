@@ -15,7 +15,8 @@ import chess
 import chess.engine
 
 from chess_analyzer.config import EngineConfig
-from chess_analyzer.errors import EngineError
+from chess_analyzer.engine_download import installed_path
+from chess_analyzer.errors import EngineError, EngineNotInstalledError
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score, Side
 
 ENGINE_PATH_VARIABLE = "STOCKFISH_PATH"
@@ -122,7 +123,7 @@ class _Stockfish:
     """One running Stockfish process."""
 
     def __init__(self, config: EngineConfig) -> None:
-        path = find_engine(config.path)
+        path = find_engine(config)
         self._limit = chess.engine.Limit(depth=config.depth, time=config.time_limit_seconds)
         self._game = object()
         try:
@@ -163,18 +164,19 @@ def default_workers(threads: int) -> int:
     return max(1, ((os.cpu_count() or 1) - 1) // threads)
 
 
-def find_engine(configured_path: str | None = None) -> str:
-    """Locate Stockfish: explicit setting, environment variable, then auto-detect."""
-    explicit = configured_path or os.environ.get(ENGINE_PATH_VARIABLE)
+def find_engine(config: EngineConfig) -> str:
+    """Locate Stockfish: setting, environment variable, installed, then downloaded earlier."""
+    explicit = config.path or os.environ.get(ENGINE_PATH_VARIABLE)
     if explicit:
         found = shutil.which(Path(explicit).expanduser())
         if found is None:
             raise EngineError(f"No executable engine found at {explicit}")
         return str(found)
-    for candidate in ("stockfish", *FALLBACK_LOCATIONS):
+    downloaded = installed_path(config.download_dir)
+    for candidate in ("stockfish", *FALLBACK_LOCATIONS, str(downloaded)):
         if found := shutil.which(candidate):
             return found
-    raise EngineError(
+    raise EngineNotInstalledError(
         "Stockfish was not found. Install it (see README), or point to it with "
         f"--engine, the {ENGINE_PATH_VARIABLE} variable, or engine.path in config.toml."
     )

@@ -4,6 +4,8 @@
 
 [engine]
 # path = "/usr/games/stockfish"   # default: $STOCKFISH_PATH, then auto-detect
+auto_download = true              # get Stockfish if it isn't installed
+download_dir = "~/.chess-analyzer/engines"
 depth = 16                        # higher = stronger but slower
 # time_limit_seconds = 1.0        # optional cap per position
 # workers = 4                     # engines running at once; default: one per

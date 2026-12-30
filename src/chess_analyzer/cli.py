@@ -18,6 +18,7 @@ from chess_analyzer.models import GameAnalysis
 from chess_analyzer.options import add_config_options, resolve_config
 from chess_analyzer.pgn_loader import LoadedGame, load_games, load_games_from_file, select_game
 from chess_analyzer.presentation.console import print_analysis
+from chess_analyzer.presentation.engine_setup import prepare_engine
 from chess_analyzer.sample import SAMPLE_PGN
 from chess_analyzer.service import open_analyzer
 
@@ -29,6 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = resolve_config(args)
         games = load_games(SAMPLE_PGN) if args.pgn is None else load_games_from_file(args.pgn)
         game = select_game(games, args.game)
+        prepare_engine(config.engine, messages)
         analysis = _analyze(game, config, messages)
     except ChessAnalyzerError as error:
         messages.print(Text(f"Error: {error}", style="red"))
