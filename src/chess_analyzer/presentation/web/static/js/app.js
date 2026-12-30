@@ -5,7 +5,8 @@ import {
 import { renderBoard } from "./board.js";
 import { el } from "./dom.js";
 import { EvaluationGraph } from "./graph.js";
-import { linkedReview, markCurrent, renderHistory, reviewLink } from "./history.js";
+import { markCurrent, renderHistory } from "./history.js";
+import { parseReviewLink, reviewLink } from "./links.js";
 import { MoveList, renderSummary, renderVerdict } from "./review.js";
 import { formatScore, shareAfter, shareBefore } from "./score.js";
 
@@ -119,7 +120,7 @@ async function analyse(pgn, game, signal) {
 }
 
 /** Show a finished review from the server's store. */
-async function openReview(id) {
+async function openReview({ id, ply }) {
   const signal = restart();
   try {
     const review = await fetchReview(id, signal);
@@ -128,7 +129,7 @@ async function openReview(id) {
     review.moves.forEach((move) => moveList.add(move));
     graph.render(state.moves, state.total);
     finish(review.players);
-    goTo(0);
+    goTo(ply);
   } catch (error) {
     if (!signal.aborted) showError(error.message);
   }
@@ -161,7 +162,7 @@ async function removeReview(id, title) {
   if (!confirm(`Delete the review of ${title}?`)) return;
   try {
     await deleteReview(id);
-    if (linkedReview() === id) setLink(null);
+    if (parseReviewLink(location.hash)?.id === id) setLink(null);
   } catch (error) {
     showError(error.message);
   }
@@ -247,8 +248,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 function openLinkedReview() {
-  const id = linkedReview();
-  if (id !== null) openReview(id);
+  const target = parseReviewLink(location.hash);
+  if (target) openReview(target);
   markCurrent($("history-list"));
 }
 window.addEventListener("hashchange", openLinkedReview);

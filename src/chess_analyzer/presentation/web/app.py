@@ -7,19 +7,27 @@ from collections.abc import Callable, Generator, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import chess
 import chess.svg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.types import Receive, Scope, Send
 
 from chess_analyzer.analyzer import GameAnalyzer, build_analysis
+from chess_analyzer.config import InsightsConfig
 from chess_analyzer.errors import ChessAnalyzerError, PgnError, StorageError
 from chess_analyzer.evaluation import MoveJudge
+from chess_analyzer.insights import (
+    Insights,
+    PlayerCount,
+    collect_games,
+    find_insights,
+    list_players,
+)
 from chess_analyzer.models import GameAnalysis, Side
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
 from chess_analyzer.sample import SAMPLE_PGN
@@ -61,6 +69,7 @@ def create_app(
     judge: MoveJudge,
     store: ReviewStore,
     settings: Mapping[str, Any],
+    insights_config: InsightsConfig,
 ) -> FastAPI:
     """`settings` describes how the factory's engines are configured."""
     app = FastAPI(title="Chess Analyzer")
@@ -106,6 +115,15 @@ def create_app(
     def delete_review(review_id: int) -> None:
         if not store.delete(review_id):
             raise HTTPException(404, "This review no longer exists")
+
+    @app.get("/api/players")
+    def players() -> list[PlayerCount]:
+        return list_players(store)
+
+    @app.get("/api/insights")
+    def insights(player: Annotated[list[str], Query(min_length=1)]) -> Insights:
+        """Patterns for one person, who may appear under several names."""
+        return find_insights(collect_games(store, judge, player), player, insights_config)
 
     @app.get("/pieces/{name}.svg")
     def piece(name: str) -> Response:

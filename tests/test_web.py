@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from chess_analyzer.analyzer import GameAnalyzer
-from chess_analyzer.config import AppConfig
+from chess_analyzer.config import AppConfig, InsightsConfig
 from chess_analyzer.errors import EngineError, StorageError
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score
 from chess_analyzer.presentation.web.app import EventStream, create_app
@@ -41,7 +41,7 @@ def store(tmp_path):
 
 
 def make_client(store, analyzer_factory=fake_analyzer, settings={"depth": 1}):
-    return TestClient(create_app(analyzer_factory, JUDGE, store, settings))
+    return TestClient(create_app(analyzer_factory, JUDGE, store, settings, InsightsConfig()))
 
 
 @pytest.fixture
@@ -107,6 +107,16 @@ def test_deletes_reviews(client):
     assert client.get(f"/api/reviews/{review_id}").status_code == 404
     assert client.delete(f"/api/reviews/{review_id}").status_code == 404
     assert client.get("/api/reviews").json() == []
+
+
+def test_insights(client):
+    assert client.get("/api/players").json() == []
+    client.post("/api/analysis", json={"pgn": '[White "A & B"]\n[Black "C"]\n\n1. e4 e5 *'})
+    assert client.get("/api/players").json()[0] == {"name": "A & B", "reviews": 1}
+    report = client.get("/api/insights", params={"player": ["A & B", "other"]}).json()
+    assert (report["games"], report["phases"]["opening"]["moves"]) == (1, 1)
+    assert report["sides"]["black"]["games"] == 0
+    assert client.get("/api/insights").status_code == 422
 
 
 def test_analysis_is_shown_even_if_saving_fails(client, store, monkeypatch):

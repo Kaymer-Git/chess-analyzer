@@ -20,6 +20,15 @@ export async function deleteReview(id) {
   await checked(await fetch(`/api/reviews/${id}`, { method: "DELETE" }));
 }
 
+export async function listPlayers() {
+  return (await checked(await fetch("/api/players"))).json();
+}
+
+export async function fetchInsights(names, signal) {
+  const query = new URLSearchParams(names.map((name) => ["player", name]));
+  return (await checked(await fetch(`/api/insights?${query}`, { signal }))).json();
+}
+
 /** Yields analysis events as the engine produces them. */
 export async function* streamAnalysis(pgn, game, signal) {
   const response = await post("/api/analysis", { pgn, game }, signal);

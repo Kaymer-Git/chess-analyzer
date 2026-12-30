@@ -1,16 +1,7 @@
 // The list of saved reviews. Each one is a link, so the browser's own
 // navigation (back, open in new tab, bookmarks) works.
 import { el } from "./dom.js";
-
-const PREFIX = "#review/";
-
-export const reviewLink = (id) => PREFIX + id;
-
-/** The review the address bar points to, or null. */
-export function linkedReview() {
-  const id = location.hash.startsWith(PREFIX) ? location.hash.slice(PREFIX.length) : "";
-  return /^\d+$/.test(id) ? Number(id) : null;
-}
+import { parseReviewLink, reviewLink } from "./links.js";
 
 export function renderHistory(list, reviews, onDelete) {
   list.replaceChildren(...reviews.map((review) => {
@@ -27,8 +18,9 @@ export function renderHistory(list, reviews, onDelete) {
 }
 
 export function markCurrent(list) {
+  const current = parseReviewLink(location.hash)?.id;
   for (const link of list.querySelectorAll("a")) {
-    if (link.hash === location.hash) link.setAttribute("aria-current", "true");
+    if (parseReviewLink(link.hash).id === current) link.setAttribute("aria-current", "true");
     else link.removeAttribute("aria-current");
   }
 }

@@ -40,6 +40,14 @@ enabled = true
 mistake_from = 700
 inaccuracy_from = 1000
 
+[insights]
+# Game phases, by pieces left on the board (not counting kings and pawns).
+opening_moves = 10                # the opening lasts at most this long
+middlegame_pieces = 10            # or until this few pieces are left
+endgame_pieces = 6                # the endgame starts at this few
+min_moves = 20                    # needed in a phase before calling it a weakness
+costliest_moves = 10              # how many to list
+
 [web]
 host = "127.0.0.1"                # only reachable from this computer
 port = 8000

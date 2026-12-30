@@ -1,4 +1,5 @@
 // Turning scores and verdicts into something to display.
+import { el } from "./dom.js";
 
 /** Symbols follow standard chess annotation. Tags without one are unremarkable. */
 export const TAGS = {
@@ -36,3 +37,9 @@ export const shareAfter = (move) => whiteShare(move.score_after, move.win_probab
 
 export const moveLabel = (move) =>
   `${move.move_number}${move.side === "white" ? "." : "..."} ${move.played.san}`;
+
+/** The annotation symbol as an array of nodes, empty for tags without one. */
+export function badge(tag) {
+  const { symbol } = TAGS[tag];
+  return symbol ? [el("span", { className: `badge ${tag}`, ariaHidden: "true" }, symbol)] : [];
+}

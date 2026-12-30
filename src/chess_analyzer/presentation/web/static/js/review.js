@@ -1,6 +1,6 @@
 // The text side of the review: move list, verdict on one move, player summary.
 import { el } from "./dom.js";
-import { MATE_NOTES, TAGS, formatScore, moveLabel } from "./score.js";
+import { MATE_NOTES, TAGS, badge, formatScore, moveLabel } from "./score.js";
 
 export class MoveList {
   constructor(container, onSelect) {
@@ -82,9 +82,4 @@ export function renderSummary(table, players, headers) {
       ...Object.entries(TAGS).map(([tag, { label }]) =>
         row([label, " ", ...badge(tag)], (player) => player.counts[tag]))),
   );
-}
-
-function badge(tag) {
-  const { symbol } = TAGS[tag];
-  return symbol ? [el("span", { className: `badge ${tag}`, ariaHidden: "true" }, symbol)] : [];
 }

@@ -30,6 +30,7 @@ def test_partial_config_keeps_other_defaults():
         {"win_probability": {"mistake": "10"}},
         {"evaluation": {"win_curve": 0}},
         {"mate_penalties": {"enabled": "yes"}},
+        {"insights": {"endgame_pieces": 10}},
         {"mate_penalties": {"mistake_from": 1000}},
     ],
 )

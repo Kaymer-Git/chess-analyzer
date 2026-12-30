@@ -101,6 +101,23 @@ class MatePenaltyConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class InsightsConfig:
+    """How moves are grouped into phases. Pieces exclude kings and pawns."""
+
+    opening_moves: int = 10  # the opening lasts at most this long
+    middlegame_pieces: int = 10  # or until this few pieces are left
+    endgame_pieces: int = 6  # the endgame starts at this few
+    min_moves: int = 20  # needed in a phase before calling it a weakness
+    costliest_moves: int = 10  # how many to list
+
+    def __post_init__(self) -> None:
+        for item in fields(self):
+            _require_positive_int(f"insights.{item.name}", getattr(self, item.name))
+        if not self.endgame_pieces < self.middlegame_pieces:
+            raise ConfigError("insights.endgame_pieces must be below middlegame_pieces")
+
+
+@dataclass(frozen=True, slots=True)
 class WebConfig:
     host: str = "127.0.0.1"
     port: int = 8000
@@ -127,6 +144,7 @@ class AppConfig:
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
     win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
     mate_penalties: MatePenaltyConfig = field(default_factory=MatePenaltyConfig)
+    insights: InsightsConfig = field(default_factory=InsightsConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
 
@@ -137,6 +155,7 @@ _SECTIONS = {
     "classification": ClassificationConfig,
     "win_probability": WinProbabilityConfig,
     "mate_penalties": MatePenaltyConfig,
+    "insights": InsightsConfig,
     "web": WebConfig,
     "storage": StorageConfig,
 }

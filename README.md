@@ -34,6 +34,11 @@ reviewed with the same settings opens the saved review; to analyse it afresh
 `~/.chess-analyzer/reviews.db` (`[storage]` in `config.toml`). The command line
 does not save.
 
+The **Insights** page looks for patterns across your saved reviews. Tick the
+names you play under to see your results and accuracy with each colour, how much
+you lose per phase and per piece, and your costliest moves, each linked to its
+position. A game reviewed at several depths counts once, at the deepest.
+
 It listens only on your own computer. There are no accounts or usage limits, so
 add those before exposing it to a network (`[web]` in `config.toml`).
 
@@ -94,6 +99,7 @@ src/chess_analyzer/
   evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
+  insights.py       Patterns across saved reviews
   serialization.py  Evaluated game <-> plain JSON data
   storage.py        Saved reviews (SQLite)
   service.py        Assembles a ready analyzer from settings, for any UI

@@ -32,7 +32,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     app = create_app(
-        lambda: open_analyzer(config), create_judge(config), store, engine_settings(config)
+        lambda: open_analyzer(config),
+        create_judge(config),
+        store,
+        engine_settings(config),
+        config.insights,
     )
     uvicorn.run(app, host=config.web.host, port=args.port or config.web.port)
     return 0
