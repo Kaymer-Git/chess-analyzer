@@ -8,15 +8,15 @@ from typing import Any
 
 from chess_analyzer.analyzer import GameAnalyzer
 from chess_analyzer.config import AppConfig
-from chess_analyzer.engine import StockfishEngine
+from chess_analyzer.engine import EnginePool
 from chess_analyzer.evaluation import MoveJudge, create_classifier
 
 
 @contextmanager
 def open_analyzer(config: AppConfig) -> Iterator[GameAnalyzer]:
-    """Start an engine and stop it again when the block ends."""
-    with StockfishEngine(config.engine) as engine:
-        yield GameAnalyzer(engine, create_judge(config))
+    """An analyzer that any number of threads may share. Its engines stop with the block."""
+    with EnginePool(config.engine) as engines:
+        yield GameAnalyzer(engines, create_judge(config))
 
 
 def create_judge(config: AppConfig) -> MoveJudge:

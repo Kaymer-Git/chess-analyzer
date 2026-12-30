@@ -21,13 +21,17 @@ class EngineConfig:
     path: str | None = None  # None: auto-detect
     depth: int = 16
     time_limit_seconds: float | None = None
-    threads: int = 1
-    hash_mb: int = 128
+    workers: int | None = None  # None: one per processor core, leaving one free
+    threads: int = 1  # per worker
+    hash_mb: int = 32  # per worker
+    run_length: int = 4  # neighbouring positions searched in a row by one worker
 
     def __post_init__(self) -> None:
         if self.path is not None and not isinstance(self.path, str):
             raise ConfigError("engine.path must be a string")
-        for name in ("depth", "threads", "hash_mb"):
+        if self.workers is not None:
+            _require_positive_int("engine.workers", self.workers)
+        for name in ("depth", "threads", "hash_mb", "run_length"):
             _require_positive_int(f"engine.{name}", getattr(self, name))
         limit = self.time_limit_seconds
         if limit is not None:

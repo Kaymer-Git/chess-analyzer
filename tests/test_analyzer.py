@@ -15,11 +15,12 @@ class ScriptedEvaluator:
         self._script = iter(script)
         self.calls = 0
 
-    def evaluate(self, board: chess.Board) -> PositionEvaluation:
-        self.calls += 1
-        centipawns, best = next(self._script)
-        move = MoveNotation(san=board.san(chess.Move.from_uci(best)), uci=best)
-        return PositionEvaluation(score=Score.cp(centipawns), best_line=(move,))
+    def evaluate(self, boards):
+        for board in boards:
+            self.calls += 1
+            centipawns, best = next(self._script)
+            move = MoveNotation(san=board.san(chess.Move.from_uci(best)), uci=best)
+            yield PositionEvaluation(score=Score.cp(centipawns), best_line=(move,))
 
 
 def test_analyses_each_move():

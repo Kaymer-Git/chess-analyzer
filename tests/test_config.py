@@ -22,6 +22,7 @@ def test_partial_config_keeps_other_defaults():
         {"engin": {}},
         {"engine": {"dept": 8}},
         {"engine": {"depth": 0}},
+        {"engine": {"workers": 0}},
         {"engine": {"depth": "deep"}},
         {"engine": 5},
         {"classification": {"mistake": 300}},

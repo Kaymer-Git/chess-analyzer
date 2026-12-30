@@ -1,6 +1,5 @@
 import asyncio
 import json
-from contextlib import contextmanager
 
 import chess
 import httpx
@@ -20,21 +19,16 @@ JUDGE = create_judge(AppConfig())
 
 
 class FirstLegalMove:
-    def evaluate(self, board):
-        move = next(iter(board.legal_moves))
-        line = (MoveNotation(san=board.san(move), uci=move.uci()),)
-        return PositionEvaluation(score=Score.cp(0), best_line=line)
+    def evaluate(self, boards):
+        for board in boards:
+            move = next(iter(board.legal_moves))
+            line = (MoveNotation(san=board.san(move), uci=move.uci()),)
+            yield PositionEvaluation(score=Score.cp(0), best_line=line)
 
 
-@contextmanager
-def fake_analyzer():
-    yield GameAnalyzer(FirstLegalMove(), JUDGE)
-
-
-@contextmanager
-def broken_analyzer():
-    raise EngineError("no engine")
-    yield
+class Broken:
+    def evaluate(self, boards):
+        raise EngineError("no engine")
 
 
 @pytest.fixture
@@ -42,9 +36,9 @@ def store(tmp_path):
     return ReviewStore(tmp_path / "reviews.db")
 
 
-def make_client(store, analyzer_factory=fake_analyzer, depth=1, transport=None):
+def make_client(store, evaluator=FirstLegalMove(), depth=1, transport=None):
     config = AppConfig(engine=EngineConfig(depth=depth))
-    return TestClient(create_app(config, store, analyzer_factory, transport))
+    return TestClient(create_app(config, store, GameAnalyzer(evaluator, JUDGE), transport))
 
 
 @pytest.fixture
@@ -80,7 +74,7 @@ def test_bad_pgn_is_a_client_error(client):
 
 
 def test_engine_failure_is_reported_in_the_stream(store):
-    client = make_client(store, broken_analyzer)
+    client = make_client(store, Broken())
     last = events(client.post("/api/analysis", json={"pgn": "1. e4 *"}))[-1]
     assert last == {"type": "error", "message": "no engine"}
     assert store.list() == []  # unfinished reviews are not kept
@@ -98,9 +92,9 @@ def test_reviews_are_saved_and_reused(client, store):
     assert saved["players"] == first[-1]["players"]
 
     # The engine is broken here, so this can only succeed from the saved review.
-    assert events(make_client(store, broken_analyzer).post("/api/analysis", json=request)) == first
+    assert events(make_client(store, Broken()).post("/api/analysis", json=request)) == first
     # Other settings need a new analysis.
-    other = make_client(store, broken_analyzer, depth=2).post("/api/analysis", json=request)
+    other = make_client(store, Broken(), depth=2).post("/api/analysis", json=request)
     assert events(other)[-1]["type"] == "error"
 
 
@@ -180,18 +174,15 @@ def test_serves_page_and_pieces(client):
 class PunishesF6:
     """Everything is equal, except that 1...f6 loses three pawns."""
 
-    def evaluate(self, board):
-        score = Score.cp(300 if board.piece_at(chess.F6) else 0)
-        best = "e2e4" if board.turn else "e7e5"
-        return PositionEvaluation(score=score, best_line=(MoveNotation(best, best),))
+    def evaluate(self, boards):
+        for board in boards:
+            score = Score.cp(300 if board.piece_at(chess.F6) else 0)
+            best = "e2e4" if board.turn else "e7e5"
+            yield PositionEvaluation(score=score, best_line=(MoveNotation(best, best),))
 
 
 def test_practice(store):
-    @contextmanager
-    def analyzer():
-        yield GameAnalyzer(PunishesF6(), JUDGE)
-
-    client = make_client(store, analyzer)
+    client = make_client(store, PunishesF6())
     client.post("/api/analysis", json={"pgn": '[White "A"]\n[Black "Me"]\n\n1. e4 f6 *'})
     puzzles = lambda: client.get("/api/practice", params={"player": "Me"}).json()  # noqa: E731
     answer = lambda **data: client.post(  # noqa: E731

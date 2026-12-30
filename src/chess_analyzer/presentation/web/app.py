@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Generator, Mapping
-from contextlib import AbstractContextManager
+from collections.abc import Generator, Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
@@ -39,8 +38,6 @@ from chess_analyzer.statistics import summarize_player
 from chess_analyzer.storage import ReviewInfo, ReviewStore
 
 STATIC_FILES = Path(__file__).parent / "static"
-
-AnalyzerFactory = Callable[[], AbstractContextManager[GameAnalyzer]]
 
 
 class PgnRequest(BaseModel):
@@ -84,7 +81,7 @@ class EventStream(StreamingResponse):
 def create_app(
     config: AppConfig,
     store: ReviewStore,
-    analyzer_factory: AnalyzerFactory,
+    analyzer: GameAnalyzer,
     http_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     """Build the app. `http_transport` replaces real network access in tests."""
@@ -123,7 +120,7 @@ def create_app(
         saved = store.find(game, settings)
         if saved is not None:
             return EventStream(_replay(saved.id, judge.judge_game(saved.game)))
-        return EventStream(_analyze_and_save(game, analyzer_factory, store, settings))
+        return EventStream(_analyze_and_save(game, analyzer, store, settings))
 
     @app.get("/api/reviews")
     def list_reviews() -> list[ReviewInfo]:
@@ -198,8 +195,7 @@ def create_app(
         tried = None
         if request.move is not None:
             try:
-                with analyzer_factory() as analyzer:
-                    tried = analyzer.try_move(original, request.move)
+                tried = analyzer.try_move(original, request.move)
             except ValueError:
                 raise HTTPException(400, "That move is not legal here") from None
         solved = tried is not None and is_solution(tried)
@@ -238,17 +234,16 @@ def _replay(review_id: int, analysis: GameAnalysis) -> Generator[dict[str, Any],
 
 def _analyze_and_save(
     game: LoadedGame,
-    analyzer_factory: AnalyzerFactory,
+    analyzer: GameAnalyzer,
     store: ReviewStore,
     settings: Mapping[str, Any],
 ) -> Generator[dict[str, Any], None, None]:
     yield _start_event(game.headers, game.initial_board.fen(), len(game.moves))
     moves = []
     try:
-        with analyzer_factory() as analyzer:
-            for move in analyzer.iter_moves(game):
-                moves.append(move)
-                yield {"type": "move", "move": asdict(move)}
+        for move in analyzer.iter_moves(game):
+            moves.append(move)
+            yield {"type": "move", "move": asdict(move)}
     except ChessAnalyzerError as error:
         # The response has already started, so the status code can't change.
         yield {"type": "error", "message": str(error)}

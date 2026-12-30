@@ -37,32 +37,33 @@ class GameAnalyzer:
         move = board.parse_uci(uci)
         played = MoveNotation(san=board.san(move), uci=move.uci())
         board.push(move)
-        after = self._evaluator.evaluate(board)
+        [after] = self._evaluator.evaluate([board])
         return self._judge.judge(
             replace(original, played=played, fen_after=board.fen(), score_after=after.score)
         )
 
     def _evaluate_moves(self, game: LoadedGame) -> Iterator[EvaluatedMove]:
         board = game.initial_board.copy()
+        positions = [board.copy()]
+        for move in game.moves:
+            board.push(move)
+            positions.append(board.copy())
+
         # Each position is searched once: "after" one move is "before" the next.
-        before = self._evaluator.evaluate(board)
-        for ply, move in enumerate(game.moves, start=1):
+        evaluations = self._evaluator.evaluate(positions)
+        before = next(evaluations)
+        for ply, (move, after) in enumerate(zip(game.moves, evaluations, strict=True), start=1):
             if before.best_move is None:
                 return  # moves recorded after the game was already over
+            board, next_board = positions[ply - 1], positions[ply]
             side = Side.WHITE if board.turn == chess.WHITE else Side.BLACK
-            move_number = board.fullmove_number
-            fen_before = board.fen()
-            played = MoveNotation(san=board.san(move), uci=move.uci())
-
-            board.push(move)
-            after = self._evaluator.evaluate(board)
             yield EvaluatedMove(
                 ply=ply,
-                move_number=move_number,
+                move_number=board.fullmove_number,
                 side=side,
-                fen_before=fen_before,
-                fen_after=board.fen(),
-                played=played,
+                fen_before=board.fen(),
+                fen_after=next_board.fen(),
+                played=MoveNotation(san=board.san(move), uci=move.uci()),
                 best=before.best_move,
                 best_line=before.best_line,
                 score_before=before.score,

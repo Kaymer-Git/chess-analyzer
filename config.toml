@@ -6,8 +6,12 @@
 # path = "/usr/games/stockfish"   # default: $STOCKFISH_PATH, then auto-detect
 depth = 16                        # higher = stronger but slower
 # time_limit_seconds = 1.0        # optional cap per position
-threads = 1                       # 1 keeps results reproducible
-hash_mb = 128
+# workers = 4                     # engines running at once; default: one per
+                                  # processor core, leaving one core free
+threads = 1                       # per worker; 1 keeps results reproducible
+hash_mb = 32                      # memory per worker
+run_length = 4                    # positions one worker searches in a row; the
+                                  # results don't depend on the number of workers
 
 [evaluation]
 # Evaluations are clamped to +/- this value before computing loss, and forced

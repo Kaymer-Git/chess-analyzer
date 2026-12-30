@@ -1,9 +1,13 @@
-// The Import page: find recent games online, then review the chosen ones in turn.
+// The Import page: find recent games online, then review the chosen ones.
 import { downloadGames, fetchSources, streamAnalysis } from "./api.js";
 import { el } from "./dom.js";
 import { reviewLink } from "./links.js";
 
 const STORAGE_KEY = "import-from";
+// Overlapping games keeps every engine busy while one game is finishing. The server
+// limits the engines, so this is not a load setting. Browsers allow about six
+// connections to a server, which other open pages need too.
+const GAMES_AT_ONCE = 3;
 const $ = (id) => document.getElementById(id);
 
 let rows = []; // one per game: { game, checkbox, note }
@@ -64,29 +68,43 @@ function countSelected() {
   $("start").disabled = count === 0;
 }
 
-/** Review the selected games one at a time. The server saves each as it finishes. */
+/** Review the selected games. The server saves each as it finishes. */
 async function reviewSelected() {
   const batch = selected();
+  const waiting = [...batch];
+  const shares = new Map(); // how far along each game is, 0 to 1
   running = new AbortController();
   const { signal } = running;
+  let done = 0;
+  let failures = 0;
+
+  const report = () => {
+    $("status").textContent = `${done + failures} of ${batch.length} finished. Keep this page open.`;
+    $("progress").value = [...shares.values()].reduce((sum, share) => sum + share, 0);
+  };
+  const work = async () => {
+    while (waiting.length && !signal.aborted) {
+      const row = waiting.shift();
+      try {
+        await review(row, (share) => {
+          shares.set(row, share);
+          report();
+        }, signal);
+        done++;
+      } catch (error) {
+        row.note.textContent = signal.aborted ? "" : `Failed: ${error.message}`;
+        if (signal.aborted) return;
+        failures++;
+      }
+      shares.set(row, 1);
+      report();
+    }
+  };
+
   setBusy(true);
   $("progress").max = batch.length;
-  let failures = 0;
-  let done = 0;
-  for (const row of batch) {
-    $("status").textContent = `Reviewing game ${done + failures + 1} of ${batch.length}. Keep this page open.`;
-    try {
-      await review(row, (share) => ($("progress").value = done + failures + share), signal);
-      done++;
-    } catch (error) {
-      if (signal.aborted) {
-        row.note.textContent = "";
-        break;
-      }
-      failures++;
-      row.note.textContent = `Failed: ${error.message}`;
-    }
-  }
+  report();
+  await Promise.all(Array.from({ length: GAMES_AT_ONCE }, work));
   $("status").textContent = `${signal.aborted ? "Stopped. " : ""}${done} of ${batch.length} reviewed`
     + `${failures ? `, ${failures} failed` : ""}.`;
   running = null;

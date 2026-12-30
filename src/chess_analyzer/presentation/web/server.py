@@ -31,6 +31,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ChessAnalyzerError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
-    app = create_app(config, store, lambda: open_analyzer(config))
-    uvicorn.run(app, host=config.web.host, port=args.port or config.web.port)
+    with open_analyzer(config) as analyzer:
+        app = create_app(config, store, analyzer)
+        uvicorn.run(app, host=config.web.host, port=args.port or config.web.port)
     return 0

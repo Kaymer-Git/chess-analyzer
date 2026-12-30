@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
+from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol, Self
 
@@ -20,17 +24,120 @@ FALLBACK_LOCATIONS = ("/usr/games/stockfish",)
 
 
 class PositionEvaluator(Protocol):
-    """Anything that can judge a position: Stockfish, a cache, a test fake..."""
+    """Anything that can judge positions: Stockfish, a cache, a test fake..."""
 
-    def evaluate(self, board: chess.Board) -> PositionEvaluation: ...
+    def evaluate(self, boards: Sequence[chess.Board]) -> Iterator[PositionEvaluation]:
+        """Yield one evaluation per board, in order, as they become available."""
+        ...
 
 
-class StockfishEngine:
-    """A running Stockfish process. Use as a context manager."""
+class EnginePool:
+    """Stockfish processes shared by everything that needs an evaluation.
+
+    Positions are split into short runs of neighbours, searched in parallel.
+    Within a run the engine reuses what it learnt from the previous position;
+    between runs it starts afresh. So results are the same however many workers
+    there are and whatever else they are doing.
+
+    Engines start when first needed. Use as a context manager to stop them.
+    """
+
+    def __init__(self, config: EngineConfig) -> None:
+        self._config = config
+        self._size = config.workers or default_workers(config.threads)
+        self._idle: list[_Stockfish] = []
+        self._busy = 0
+        self._urgent_waiting = 0
+        self._closed = False
+        self._changed = threading.Condition()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Stop the engines, letting searches in progress finish first."""
+        with self._changed:
+            self._closed = True
+            idle, self._idle = self._idle, []
+            self._changed.notify_all()
+        for engine in idle:
+            engine.close()
+
+    def evaluate(self, boards: Sequence[chess.Board]) -> Iterator[PositionEvaluation]:
+        length = self._config.run_length
+        runs = [boards[start : start + length] for start in range(0, len(boards), length)]
+        if not runs:
+            return
+        # A lone position is somebody waiting for an answer, so it goes ahead of games.
+        urgent = len(boards) == 1
+        cancelled = threading.Event()
+        executor = ThreadPoolExecutor(max_workers=min(self._size, len(runs)))
+        try:
+            for results in executor.map(lambda run: self._search(run, urgent, cancelled), runs):
+                yield from results
+        finally:
+            # Also reached when the caller stops early, such as a closed browser page.
+            cancelled.set()
+            executor.shutdown(wait=False, cancel_futures=True)
+
+    def _search(
+        self, run: Sequence[chess.Board], urgent: bool, cancelled: threading.Event
+    ) -> list[PositionEvaluation]:
+        results = []
+        with self._borrow(urgent) as engine:
+            engine.forget()
+            for board in run:
+                if cancelled.is_set():
+                    break
+                results.append(engine.evaluate(board))
+        return results
+
+    @contextmanager
+    def _borrow(self, urgent: bool) -> Iterator[_Stockfish]:
+        with self._changed:
+            self._urgent_waiting += urgent
+            try:
+                self._changed.wait_for(
+                    lambda: self._closed
+                    or (self._busy < self._size and (urgent or not self._urgent_waiting))
+                )
+            finally:
+                self._urgent_waiting -= urgent
+                self._changed.notify_all()
+            if self._closed:
+                raise EngineError("The engine has been shut down")
+            self._busy += 1
+            engine = self._idle.pop() if self._idle else None
+        try:
+            engine = engine or _Stockfish(self._config)
+            yield engine
+        except BaseException:
+            # It may have crashed, so don't lend it out again.
+            if engine is not None:
+                engine.close()
+            engine = None
+            raise
+        finally:
+            with self._changed:
+                self._busy -= 1
+                keep = engine is not None and not self._closed
+                if keep:
+                    self._idle.append(engine)
+                self._changed.notify_all()
+            if engine is not None and not keep:
+                engine.close()
+
+
+class _Stockfish:
+    """One running Stockfish process."""
 
     def __init__(self, config: EngineConfig) -> None:
         path = find_engine(config.path)
         self._limit = chess.engine.Limit(depth=config.depth, time=config.time_limit_seconds)
+        self._game = object()
         try:
             self._engine = chess.engine.SimpleEngine.popen_uci(path)
         except (OSError, chess.engine.EngineError, TimeoutError) as error:
@@ -41,21 +148,19 @@ class StockfishEngine:
             self.close()
             raise EngineError(f"The engine rejected its settings: {error}") from error
 
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
-
     def close(self) -> None:
         self._engine.close()
+
+    def forget(self) -> None:
+        """Make the next search start without memory of earlier ones."""
+        self._game = object()  # python-chess announces a new game when this changes
 
     def evaluate(self, board: chess.Board) -> PositionEvaluation:
         outcome = board.outcome()
         if outcome is not None:
             return PositionEvaluation(score=_final_score(outcome))
         try:
-            info = self._engine.analyse(board, self._limit)
+            info = self._engine.analyse(board, self._limit, game=self._game)
         except (chess.engine.EngineError, TimeoutError) as error:
             raise EngineError(f"The engine failed on {board.fen()}: {error}") from error
         if "score" not in info or not info.get("pv"):
@@ -64,6 +169,11 @@ class StockfishEngine:
             score=_convert_score(info["score"]),
             best_line=_convert_line(board, info["pv"]),
         )
+
+
+def default_workers(threads: int) -> int:
+    """As many as fit on the processor while leaving a core free for everything else."""
+    return max(1, ((os.cpu_count() or 1) - 1) // threads)
 
 
 def find_engine(configured_path: str | None = None) -> str:

@@ -34,8 +34,11 @@ reviewed with the same settings opens the saved review; to analyse it afresh
 `~/.chess-analyzer/reviews.db` (`[storage]` in `config.toml`). The command line
 does not save.
 
+Analysis uses all processor cores but one, so the computer stays usable. Set
+`workers` under `[engine]` to change that. Results don't depend on it.
+
 The **Import** page finds your recent games on Lichess or Chess.com by username
-and reviews the ones you tick, one after another. Keep the page open meanwhile;
+and reviews the ones you tick. Keep the page open meanwhile;
 each game is saved as it finishes, so you can stop and carry on later. Only your
 username is sent to the site, and no login is needed. Chess960 and other variants
 are left out.
@@ -106,7 +109,7 @@ src/chess_analyzer/
   models.py         Data structures shared by all layers (plain values only)
   config.py         Settings, defaults, TOML loading
   pgn_loader.py     PGN text -> validated games
-  engine.py         Stockfish process; PositionEvaluator interface
+  engine.py         Pool of Stockfish processes; PositionEvaluator interface
   evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
