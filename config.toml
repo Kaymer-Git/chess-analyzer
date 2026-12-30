@@ -32,6 +32,14 @@ inaccuracy = 5
 mistake = 10
 blunder = 15
 
+[mate_penalties]
+# Allowing a forced mate, or missing your own, is a blunder with either method.
+# It is less serious if one side was winning by this many centipawns anyway: the
+# opponent before the mate was allowed, or you after yours was missed.
+enabled = true
+mistake_from = 700
+inaccuracy_from = 1000
+
 [web]
 host = "127.0.0.1"                # only reachable from this computer
 port = 8000

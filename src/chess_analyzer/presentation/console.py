@@ -6,7 +6,13 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from chess_analyzer.models import AnalyzedMove, Classification, GameAnalysis, Score, Side
+from chess_analyzer.models import (
+    AnalyzedMove,
+    Classification,
+    GameAnalysis,
+    Score,
+    Side,
+)
 from chess_analyzer.statistics import summarize_player
 
 STYLES = {
@@ -16,6 +22,10 @@ STYLES = {
     Classification.MISTAKE: "dark_orange",
     Classification.BLUNDER: "bold red",
 }
+
+LEGEND = """\
+Before and After are in pawns from White's view; #3 means mate in 3.
+Win % is the winning chances lost. (mate): allowed or missed a forced mate."""
 
 
 def print_analysis(analysis: GameAnalysis, console: Console) -> None:
@@ -32,7 +42,7 @@ def print_analysis(analysis: GameAnalysis, console: Console) -> None:
         console.print(Text(details, style="dim"))
     console.print()
     console.print(_moves_table(analysis))
-    console.print("Eval is in pawns from White's view; #3 means mate in 3.", style="dim")
+    console.print(LEGEND, style="dim", highlight=False)
     console.print()
     console.print(_summary_table(analysis, {Side.WHITE: white, Side.BLACK: black}))
 
@@ -50,7 +60,7 @@ def _moves_table(analysis: GameAnalysis) -> Table:
     table = Table()
     table.add_column("Move", no_wrap=True)
     table.add_column("Best", no_wrap=True)
-    for name in ("Before", "After", "CP loss", "Win % loss"):
+    for name in ("Before", "After", "CP lost", "Win %"):
         table.add_column(name, justify="right", no_wrap=True)
     table.add_column("Verdict", no_wrap=True)
     for move in analysis.moves:
@@ -62,10 +72,15 @@ def _moves_table(analysis: GameAnalysis) -> Table:
             format_score(move.score_after),
             str(move.centipawn_loss),
             f"{move.win_probability_loss:.1f}",
-            tag.value.capitalize(),
+            _verdict(move),
             style=STYLES[tag],
         )
     return table
+
+
+def _verdict(move: AnalyzedMove) -> str:
+    verdict = move.classification.value.capitalize()
+    return f"{verdict} (mate)" if move.mate_event else verdict
 
 
 def _numbered(move: AnalyzedMove) -> str:

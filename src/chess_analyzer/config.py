@@ -80,6 +80,27 @@ class WinProbabilityConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class MatePenaltyConfig:
+    """Penalties for allowing or missing a forced mate, whichever method is used.
+
+    Normally a blunder. Less if one side has at least this many centipawns
+    anyway: the opponent before a mate was allowed, the mover after one was missed.
+    """
+
+    enabled: bool = True
+    mistake_from: int = 700
+    inaccuracy_from: int = 1000
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ConfigError("mate_penalties.enabled must be true or false")
+        for name in ("mistake_from", "inaccuracy_from"):
+            _require_positive_int(f"mate_penalties.{name}", getattr(self, name))
+        if not self.mistake_from < self.inaccuracy_from:
+            raise ConfigError("mate_penalties.mistake_from must be below inaccuracy_from")
+
+
+@dataclass(frozen=True, slots=True)
 class WebConfig:
     host: str = "127.0.0.1"
     port: int = 8000
@@ -105,6 +126,7 @@ class AppConfig:
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
     win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
+    mate_penalties: MatePenaltyConfig = field(default_factory=MatePenaltyConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
 
@@ -114,6 +136,7 @@ _SECTIONS = {
     "evaluation": EvaluationConfig,
     "classification": ClassificationConfig,
     "win_probability": WinProbabilityConfig,
+    "mate_penalties": MatePenaltyConfig,
     "web": WebConfig,
     "storage": StorageConfig,
 }

@@ -9,6 +9,11 @@ export const TAGS = {
   blunder: { label: "Blunder", symbol: "??" },
 };
 
+export const MATE_NOTES = {
+  allowed: "allows a forced mate",
+  missed: "misses a forced mate",
+};
+
 export const isError = (move) => ["inaccuracy", "mistake", "blunder"].includes(move.classification);
 
 export function formatScore(score, decimals = 2) {

@@ -12,6 +12,7 @@ from chess_analyzer.config import (
     ClassificationConfig,
     ClassificationMethod,
     EvaluationConfig,
+    MatePenaltyConfig,
     WinProbabilityConfig,
 )
 from chess_analyzer.models import (
@@ -20,6 +21,7 @@ from chess_analyzer.models import (
     EvaluatedGame,
     EvaluatedMove,
     GameAnalysis,
+    MateEvent,
     Score,
     Side,
 )
@@ -42,6 +44,7 @@ class MoveAssessment:
     centipawn_loss: int
     win_probability_loss: float  # percentage points
     is_best_move: bool
+    mate_event: MateEvent | None
 
 
 class MoveClassifier(Protocol):
@@ -74,12 +77,46 @@ class WinProbabilityClassifier:
         return _classify(move.win_probability_loss, self._thresholds, move.is_best_move)
 
 
+class MatePenalties:
+    """Wraps another classifier, making verdicts harsher where a forced mate was at stake.
+
+    In a lopsided position such a move barely changes the evaluation, so the
+    other classifiers would let it pass. The rule is Lichess's, see
+    modules/tree/src/main/Advice.scala in lichess-org/lila.
+    """
+
+    def __init__(self, base: MoveClassifier, config: MatePenaltyConfig) -> None:
+        self._base = base
+        self._config = config
+
+    def classify(self, move: MoveAssessment) -> Classification:
+        verdict = self._base.classify(move)
+        if move.mate_event is None:
+            return verdict
+        return max(verdict, self._penalty(move), key=list(Classification).index)
+
+    def _penalty(self, move: MoveAssessment) -> Classification:
+        # How far the side that benefits, or should have, was ahead without the mate.
+        if move.mate_event is MateEvent.ALLOWED:
+            lead = _centipawns_for(_opponent(move.side), move.score_before)
+        else:
+            lead = _centipawns_for(move.side, move.score_after)
+        if lead >= self._config.inaccuracy_from:
+            return Classification.INACCURACY
+        if lead >= self._config.mistake_from:
+            return Classification.MISTAKE
+        return Classification.BLUNDER
+
+
 def create_classifier(config: AppConfig) -> MoveClassifier:
     match config.classification.method:
         case ClassificationMethod.WIN_PROBABILITY:
-            return WinProbabilityClassifier(config.win_probability)
+            classifier = WinProbabilityClassifier(config.win_probability)
         case ClassificationMethod.CENTIPAWNS:
-            return CentipawnClassifier(config.classification)
+            classifier = CentipawnClassifier(config.classification)
+    if config.mate_penalties.enabled:
+        return MatePenalties(classifier, config.mate_penalties)
+    return classifier
 
 
 class MoveJudge:
@@ -115,6 +152,7 @@ class MoveJudge:
             centipawn_loss=max(0, sign * (before - after)),
             win_probability_loss=max(0.0, sign * (chance_before - chance_after)),
             is_best_move=is_best,
+            mate_event=None if is_best else find_mate_event(move),
         )
         facts = {field.name: getattr(move, field.name) for field in fields(EvaluatedMove)}
         return AnalyzedMove(
@@ -124,8 +162,19 @@ class MoveJudge:
             win_probability_after=chance_after,
             win_probability_loss=assessment.win_probability_loss,
             accuracy=move_accuracy(assessment.win_probability_loss),
+            mate_event=assessment.mate_event,
             classification=self._classifier.classify(assessment),
         )
+
+
+def find_mate_event(move: EvaluatedMove) -> MateEvent | None:
+    before, after = move.score_before.mate_winner, move.score_after.mate_winner
+    opponent = _opponent(move.side)
+    if after is opponent and before is not opponent:
+        return MateEvent.ALLOWED
+    if before is move.side and after is not move.side:
+        return MateEvent.MISSED
+    return None
 
 
 def capped_centipawns(score: Score, cap: int) -> int:
@@ -146,6 +195,17 @@ def move_accuracy(win_probability_loss: float) -> float:
         return 100.0
     fitted = ACCURACY_SCALE * math.exp(-ACCURACY_DECAY * win_probability_loss) + ACCURACY_OFFSET
     return max(0.0, min(100.0, fitted + ACCURACY_BONUS))
+
+
+def _opponent(side: Side) -> Side:
+    return Side.BLACK if side is Side.WHITE else Side.WHITE
+
+
+def _centipawns_for(side: Side, score: Score) -> int:
+    """The evaluation from one side's view; 0 if it is a forced mate instead."""
+    if score.centipawns is None:
+        return 0
+    return score.centipawns if side is Side.WHITE else -score.centipawns
 
 
 def _classify(

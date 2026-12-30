@@ -1,6 +1,6 @@
 // The text side of the review: move list, verdict on one move, player summary.
 import { el } from "./dom.js";
-import { TAGS, formatScore, moveLabel } from "./score.js";
+import { MATE_NOTES, TAGS, formatScore, moveLabel } from "./score.js";
 
 export class MoveList {
   constructor(container, onSelect) {
@@ -56,7 +56,8 @@ export function renderVerdict(container, move) {
   }
   const lines = [
     el("p", {}, el("strong", {}, moveLabel(move)), " ", ...badge(move.classification),
-      ` ${TAGS[move.classification].label}`),
+      ` ${TAGS[move.classification].label}`,
+      move.mate_event ? `, ${MATE_NOTES[move.mate_event]}` : ""),
     el("p", { className: "soft" },
       `${formatScore(move.score_before)} → ${formatScore(move.score_after)}, centipawn loss ${move.centipawn_loss}`),
     el("p", { className: "soft" }, `${move.side === "white" ? "White" : "Black"}'s winning chances ${chances(move)}`),

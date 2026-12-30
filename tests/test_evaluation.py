@@ -1,8 +1,13 @@
 import pytest
 
-from chess_analyzer.config import AppConfig, ClassificationConfig, WinProbabilityConfig
+from chess_analyzer.config import (
+    AppConfig,
+    ClassificationConfig,
+    MatePenaltyConfig,
+    WinProbabilityConfig,
+)
 from chess_analyzer.evaluation import MoveJudge, create_classifier, move_accuracy, win_probability
-from chess_analyzer.models import Classification, EvaluatedMove, MoveNotation, Score, Side
+from chess_analyzer.models import Classification, EvaluatedMove, MateEvent, MoveNotation, Score, Side
 
 W, B = Side.WHITE, Side.BLACK
 CURVE = AppConfig().evaluation.win_curve
@@ -91,3 +96,45 @@ def test_move_accuracy_follows_the_lichess_curve():
     assert move_accuracy(0) == 100
     assert move_accuracy(10) == pytest.approx(64.6, abs=0.1)
     assert move_accuracy(100) == 0
+
+
+BLUNDER, MISTAKE = Classification.BLUNDER, Classification.MISTAKE
+INACCURACY, GOOD = Classification.INACCURACY, Classification.GOOD
+ALLOWED, MISSED = MateEvent.ALLOWED, MateEvent.MISSED
+
+
+@pytest.mark.parametrize("method", ["win_probability", "centipawns"])
+@pytest.mark.parametrize(
+    ("side", "before", "after", "event", "expected"),
+    [
+        (W, Score.cp(-650), Score.mate(2, B), ALLOWED, BLUNDER),
+        (B, Score.cp(650), Score.mate(2, W), ALLOWED, BLUNDER),
+        (W, Score.cp(-1200), Score.mate(2, B), ALLOWED, INACCURACY),
+        (W, Score.mate(2, W), Score.mate(2, B), ALLOWED, BLUNDER),
+        (W, Score.mate(2, W), Score.cp(650), MISSED, BLUNDER),
+        (B, Score.mate(2, B), Score.cp(-1200), MISSED, INACCURACY),
+        (W, Score.mate(2, W), Score.mate(5, W), None, GOOD),  # slower, still winning
+        (W, Score.mate(5, B), Score.mate(2, B), None, GOOD),  # was lost already
+    ],
+)
+def test_mate_penalties(method, side, before, after, event, expected):
+    config = AppConfig(classification=ClassificationConfig(method=method))
+    move = judge(side, before, after, config)
+    assert (move.mate_event, move.classification) == (event, expected)
+
+
+def test_mate_penalty_softens_in_lost_positions():
+    before, after = Score.cp(-738), Score.mate(2, B)
+    assert judge(W, before, after).classification is MISTAKE
+    off = AppConfig(mate_penalties=MatePenaltyConfig(enabled=False))
+    assert judge(W, before, after, off).classification is GOOD
+
+
+def test_mate_penalty_never_softens_a_verdict():
+    centipawns = AppConfig(classification=ClassificationConfig(method="centipawns"))
+    assert judge(W, Score.cp(-738), Score.mate(2, B), centipawns).classification is BLUNDER
+
+
+def test_best_move_is_not_blamed_for_a_mate():
+    move = judge(W, Score.cp(-900), Score.mate(5, B), best="e2e4")
+    assert (move.mate_event, move.classification) == (None, Classification.BEST)

@@ -24,6 +24,13 @@ class Classification(StrEnum):
     BLUNDER = "blunder"
 
 
+class MateEvent(StrEnum):
+    """How a move changed who can force mate, to the mover's cost."""
+
+    ALLOWED = "allowed"  # the opponent can now force mate
+    MISSED = "missed"  # the mover no longer can
+
+
 @dataclass(frozen=True, slots=True)
 class Score:
     """An evaluation: either centipawns from White's view, or a forced mate.
@@ -94,6 +101,7 @@ class AnalyzedMove(EvaluatedMove):
     win_probability_after: float
     win_probability_loss: float  # percentage points, from the mover's side
     accuracy: float  # 0 to 100
+    mate_event: MateEvent | None
     classification: Classification
 
 

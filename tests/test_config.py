@@ -29,6 +29,8 @@ def test_partial_config_keeps_other_defaults():
         {"win_probability": {"blunder": 7}},
         {"win_probability": {"mistake": "10"}},
         {"evaluation": {"win_curve": 0}},
+        {"mate_penalties": {"enabled": "yes"}},
+        {"mate_penalties": {"mistake_from": 1000}},
     ],
 )
 def test_rejects_bad_settings(data):

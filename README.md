@@ -74,8 +74,14 @@ it lost, and moves in volatile stretches of the game count for more. Expect it t
 be close to Lichess's figure, not equal: the engine and depth differ.
 
 Evaluations are capped at +/-1000 first, and a forced mate counts as the cap. So
-missing a mate while staying ten pawns ahead costs nothing. Unlike Lichess, there
-is no extra penalty for allowing a forced mate in an already lost position.
+missing a mate while staying ten pawns ahead loses no centipawns.
+
+Allowing a forced mate, or missing your own, is judged separately with either
+method, because it barely moves the evaluation in a lopsided position. As on
+Lichess it is a blunder, but only a mistake if the opponent was already 7 pawns
+ahead (or you still are, after missing yours), and an inaccuracy from 10 pawns.
+Finding a slower mate is not penalised, and accuracy is unaffected. Adjust or
+turn this off under `[mate_penalties]`.
 
 ## Structure
 
