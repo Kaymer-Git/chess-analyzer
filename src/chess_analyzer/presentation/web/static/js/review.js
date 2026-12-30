@@ -43,6 +43,12 @@ export class MoveList {
   }
 }
 
+/** The mover's winning chances before and after, as in "62% → 48%". */
+function chances(move) {
+  const forMover = (white) => `${Math.round(move.side === "white" ? white : 100 - white)}%`;
+  return `${forMover(move.win_probability_before)} → ${forMover(move.win_probability_after)}`;
+}
+
 export function renderVerdict(container, move) {
   if (!move) {
     container.replaceChildren(el("p", { className: "soft" }, "Starting position. Use ← and → to step through."));
@@ -53,6 +59,7 @@ export function renderVerdict(container, move) {
       ` ${TAGS[move.classification].label}`),
     el("p", { className: "soft" },
       `${formatScore(move.score_before)} → ${formatScore(move.score_after)}, centipawn loss ${move.centipawn_loss}`),
+    el("p", { className: "soft" }, `${move.side === "white" ? "White" : "Black"}'s winning chances ${chances(move)}`),
   ];
   if (move.classification !== "best") {
     const line = move.best_line.slice(1, 6).map((step) => step.san).join(" ");
@@ -69,6 +76,7 @@ export function renderSummary(table, players, headers) {
     el("thead", {}, el("tr", {}, el("th", {}, "Summary"),
       el("th", { scope: "col" }, headers.White ?? "White"), el("th", { scope: "col" }, headers.Black ?? "Black"))),
     el("tbody", {},
+      row("Accuracy", (player) => (player.accuracy === null ? "–" : `${player.accuracy.toFixed(1)}%`)),
       row("Average centipawn loss", (player) => player.average_centipawn_loss.toFixed(1)),
       ...Object.entries(TAGS).map(([tag, { label }]) =>
         row([label, " ", ...badge(tag)], (player) => player.counts[tag]))),

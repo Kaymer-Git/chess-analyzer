@@ -97,7 +97,7 @@ progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }
   pointer-events: none; z-index: 1;
 }
 
-.verdict { min-height: 5.6em; padding: 10px 0; overflow-wrap: anywhere; }
+.verdict { min-height: 7em; padding: 10px 0; overflow-wrap: anywhere; }
 .verdict p { margin: 0 0 2px; }
 .soft { color: var(--ink-soft); font-size: 13px; }
 

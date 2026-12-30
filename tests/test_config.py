@@ -25,6 +25,10 @@ def test_partial_config_keeps_other_defaults():
         {"engine": {"depth": "deep"}},
         {"engine": 5},
         {"classification": {"mistake": 300}},
+        {"classification": {"method": "vibes"}},
+        {"win_probability": {"blunder": 7}},
+        {"win_probability": {"mistake": "10"}},
+        {"evaluation": {"win_curve": 0}},
     ],
 )
 def test_rejects_bad_settings(data):

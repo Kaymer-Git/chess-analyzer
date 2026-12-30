@@ -70,8 +70,8 @@ class PositionEvaluation:
 
 
 @dataclass(frozen=True, slots=True)
-class AnalyzedMove:
-    """One played move together with the engine's verdict on it."""
+class EvaluatedMove:
+    """One played move with what the engine found: facts, no opinion on the move."""
 
     ply: int  # half-moves into the game, starting at 1
     move_number: int
@@ -83,8 +83,25 @@ class AnalyzedMove:
     best_line: tuple[MoveNotation, ...]
     score_before: Score
     score_after: Score
+
+
+@dataclass(frozen=True, slots=True)
+class AnalyzedMove(EvaluatedMove):
+    """An evaluated move together with our judgement of it."""
+
     centipawn_loss: int
+    win_probability_before: float  # White's winning chances, 0 to 100
+    win_probability_after: float
+    win_probability_loss: float  # percentage points, from the mover's side
+    accuracy: float  # 0 to 100
     classification: Classification
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluatedGame:
+    headers: Mapping[str, str]
+    initial_fen: str
+    moves: tuple[EvaluatedMove, ...]
 
 
 @dataclass(frozen=True, slots=True)

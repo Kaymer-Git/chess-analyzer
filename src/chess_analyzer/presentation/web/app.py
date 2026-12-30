@@ -19,12 +19,12 @@ from starlette.types import Receive, Scope, Send
 
 from chess_analyzer.analyzer import GameAnalyzer, build_analysis
 from chess_analyzer.errors import ChessAnalyzerError, PgnError, StorageError
+from chess_analyzer.evaluation import MoveJudge
 from chess_analyzer.models import GameAnalysis, Side
 from chess_analyzer.pgn_loader import LoadedGame, load_games, select_game
 from chess_analyzer.sample import SAMPLE_PGN
-from chess_analyzer.serialization import analysis_to_dict
 from chess_analyzer.statistics import summarize_player
-from chess_analyzer.storage import ReviewInfo, ReviewStore, SavedReview
+from chess_analyzer.storage import ReviewInfo, ReviewStore
 
 STATIC_FILES = Path(__file__).parent / "static"
 
@@ -57,9 +57,12 @@ class EventStream(StreamingResponse):
 
 
 def create_app(
-    analyzer_factory: AnalyzerFactory, store: ReviewStore, settings: Mapping[str, Any]
+    analyzer_factory: AnalyzerFactory,
+    judge: MoveJudge,
+    store: ReviewStore,
+    settings: Mapping[str, Any],
 ) -> FastAPI:
-    """`settings` describes how the factory's analyzers are configured."""
+    """`settings` describes how the factory's engines are configured."""
     app = FastAPI(title="Chess Analyzer")
 
     @app.exception_handler(PgnError)
@@ -84,7 +87,7 @@ def create_app(
         game = select_game(load_games(request.pgn), request.game)
         saved = store.find(game, settings)
         if saved is not None:
-            return EventStream(_replay(saved))
+            return EventStream(_replay(saved.id, judge.judge_game(saved.game)))
         return EventStream(_analyze_and_save(game, analyzer_factory, store, settings))
 
     @app.get("/api/reviews")
@@ -96,11 +99,8 @@ def create_app(
         review = store.get(review_id)
         if review is None:
             raise HTTPException(404, "This review no longer exists")
-        return {
-            "id": review.id,
-            **analysis_to_dict(review.analysis),
-            "players": _players(review.analysis),
-        }
+        analysis = judge.judge_game(review.game)
+        return {"id": review.id, **asdict(analysis), "players": _players(analysis)}
 
     @app.delete("/api/reviews/{review_id}", status_code=204)
     def delete_review(review_id: int) -> None:
@@ -124,13 +124,12 @@ def create_app(
     return app
 
 
-def _replay(review: SavedReview) -> Generator[dict[str, Any], None, None]:
+def _replay(review_id: int, analysis: GameAnalysis) -> Generator[dict[str, Any], None, None]:
     """The same events as a fresh analysis, from a saved one."""
-    analysis = review.analysis
     yield _start_event(analysis.headers, analysis.initial_fen, len(analysis.moves))
     for move in analysis.moves:
         yield {"type": "move", "move": asdict(move)}
-    yield {"type": "done", "players": _players(analysis), "review_id": review.id}
+    yield {"type": "done", "players": _players(analysis), "review_id": review_id}
 
 
 def _analyze_and_save(

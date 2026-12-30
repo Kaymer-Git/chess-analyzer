@@ -7,7 +7,7 @@ import { el } from "./dom.js";
 import { EvaluationGraph } from "./graph.js";
 import { linkedReview, markCurrent, renderHistory, reviewLink } from "./history.js";
 import { MoveList, renderSummary, renderVerdict } from "./review.js";
-import { formatScore, whiteChances } from "./score.js";
+import { formatScore, shareAfter, shareBefore } from "./score.js";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const $ = (id) => document.getElementById(id);
@@ -35,7 +35,6 @@ function goTo(index) {
 function showPosition() {
   const { moves, index, flipped, headers } = state;
   const move = moves[index - 1];
-  const score = move ? move.score_after : moves[0]?.score_before;
 
   renderBoard($("board"), {
     fen: move ? move.fen_after : state.initialFen,
@@ -44,7 +43,9 @@ function showPosition() {
     arrow: move && move.classification !== "best" ? move.best.uci : null,
   });
   $("board").setAttribute("aria-label", move ? `Position after ${move.played.san}` : "Starting position");
-  renderEvalBar(score);
+  if (move) renderEvalBar(move.score_after, shareAfter(move));
+  else if (moves.length) renderEvalBar(moves[0].score_before, shareBefore(moves[0]));
+  else renderEvalBar(null, 50);
   renderVerdict($("verdict"), move);
 
   const names = [headers.Black ?? "Black", headers.White ?? "White"];
@@ -54,12 +55,11 @@ function showPosition() {
   $("next").disabled = $("last").disabled = index >= moves.length;
 }
 
-function renderEvalBar(score) {
+function renderEvalBar(score, share) {
   const bar = $("eval-bar");
-  const chances = score ? whiteChances(score) : 50;
-  bar.firstElementChild.style.height = `${chances}%`;
+  bar.firstElementChild.style.height = `${share}%`;
   bar.lastElementChild.textContent = score ? formatScore(score, 1) : "";
-  bar.classList.toggle("black-ahead", chances < 50);
+  bar.classList.toggle("black-ahead", share < 50);
   bar.classList.toggle("flipped", state.flipped);
   bar.setAttribute("aria-label", score ? `Evaluation ${formatScore(score)}` : "No evaluation yet");
 }

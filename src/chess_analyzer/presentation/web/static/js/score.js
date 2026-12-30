@@ -1,8 +1,5 @@
 // Turning scores and verdicts into something to display.
 
-// Lichess's fitted curve from centipawns to winning chances.
-const WIN_CURVE = 0.00368208;
-
 /** Symbols follow standard chess annotation. Tags without one are unremarkable. */
 export const TAGS = {
   best: { label: "Best", symbol: "★" },
@@ -23,11 +20,14 @@ export function formatScore(score, decimals = 2) {
   return (pawns > 0 ? "+" : "") + pawns.toFixed(decimals);
 }
 
-/** White's winning chances, 0 to 100. */
-export function whiteChances(score) {
+/** How far to fill the bar and graph for White, 0 to 100. A forced mate fills them. */
+function whiteShare(score, winProbability) {
   if (score.mate_winner) return score.mate_winner === "white" ? 100 : 0;
-  return 100 / (1 + Math.exp(-WIN_CURVE * score.centipawns));
+  return winProbability;
 }
+
+export const shareBefore = (move) => whiteShare(move.score_before, move.win_probability_before);
+export const shareAfter = (move) => whiteShare(move.score_after, move.win_probability_after);
 
 export const moveLabel = (move) =>
   `${move.move_number}${move.side === "white" ? "." : "..."} ${move.played.san}`;

@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field, fields
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 from chess_analyzer.errors import ConfigError
+
+
+class ClassificationMethod(StrEnum):
+    WIN_PROBABILITY = "win_probability"
+    CENTIPAWNS = "centipawns"
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,35 +30,53 @@ class EngineConfig:
         for name in ("depth", "threads", "hash_mb"):
             _require_positive_int(f"engine.{name}", getattr(self, name))
         limit = self.time_limit_seconds
-        if limit is not None and (
-            isinstance(limit, bool) or not isinstance(limit, (int, float)) or not limit > 0
-        ):
-            raise ConfigError("engine.time_limit_seconds must be a positive number")
+        if limit is not None:
+            _require_positive_number("engine.time_limit_seconds", limit)
 
 
 @dataclass(frozen=True, slots=True)
 class EvaluationConfig:
     score_cap: int = 1000
+    win_curve: float = 0.00368208  # how fast an advantage becomes winning chances
 
     def __post_init__(self) -> None:
         _require_positive_int("evaluation.score_cap", self.score_cap)
+        _require_positive_number("evaluation.win_curve", self.win_curve)
 
 
 @dataclass(frozen=True, slots=True)
 class ClassificationConfig:
-    """Minimum centipawn loss for each tag."""
+    """Which method tags moves, and the centipawn method's minimum losses."""
 
+    method: ClassificationMethod = ClassificationMethod.WIN_PROBABILITY
     inaccuracy: int = 50
     mistake: int = 100
     blunder: int = 200
 
     def __post_init__(self) -> None:
-        for item in fields(self):
-            _require_positive_int(f"classification.{item.name}", getattr(self, item.name))
-        if not self.inaccuracy < self.mistake < self.blunder:
-            raise ConfigError(
-                "classification thresholds must increase: inaccuracy < mistake < blunder"
-            )
+        try:
+            method = ClassificationMethod(self.method)
+        except ValueError:
+            options = ", ".join(ClassificationMethod)
+            raise ConfigError(f"classification.method must be one of: {options}") from None
+        object.__setattr__(self, "method", method)  # TOML gives a plain string
+        for name in ("inaccuracy", "mistake", "blunder"):
+            _require_positive_int(f"classification.{name}", getattr(self, name))
+        _require_increasing("classification", self)
+
+
+@dataclass(frozen=True, slots=True)
+class WinProbabilityConfig:
+    """The win-probability method's minimum losses, in percentage points."""
+
+    inaccuracy: float = 5
+    mistake: float = 10
+    blunder: float = 15
+
+    def __post_init__(self) -> None:
+        for name in ("inaccuracy", "mistake", "blunder"):
+            _require_positive_number(f"win_probability.{name}", getattr(self, name))
+        _require_increasing("win_probability", self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +104,7 @@ class AppConfig:
     engine: EngineConfig = field(default_factory=EngineConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
+    win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
 
@@ -88,6 +113,7 @@ _SECTIONS = {
     "engine": EngineConfig,
     "evaluation": EvaluationConfig,
     "classification": ClassificationConfig,
+    "win_probability": WinProbabilityConfig,
     "web": WebConfig,
     "storage": StorageConfig,
 }
@@ -127,3 +153,16 @@ def _reject_unknown(kind: str, given: Any, known: Any) -> None:
 def _require_positive_int(name: str, value: object) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ConfigError(f"{name} must be a positive whole number, got {value!r}")
+
+
+def _require_positive_number(name: str, value: object) -> None:
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not is_number or not 0 < value < float("inf"):
+        raise ConfigError(f"{name} must be a positive number, got {value!r}")
+
+
+def _require_increasing(
+    section: str, thresholds: ClassificationConfig | WinProbabilityConfig
+) -> None:
+    if not thresholds.inaccuracy < thresholds.mistake < thresholds.blunder:
+        raise ConfigError(f"{section} thresholds must increase: inaccuracy < mistake < blunder")

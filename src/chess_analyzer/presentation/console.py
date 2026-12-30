@@ -50,7 +50,7 @@ def _moves_table(analysis: GameAnalysis) -> Table:
     table = Table()
     table.add_column("Move", no_wrap=True)
     table.add_column("Best", no_wrap=True)
-    for name in ("Before", "After", "CP loss"):
+    for name in ("Before", "After", "CP loss", "Win % loss"):
         table.add_column(name, justify="right", no_wrap=True)
     table.add_column("Verdict", no_wrap=True)
     for move in analysis.moves:
@@ -61,6 +61,7 @@ def _moves_table(analysis: GameAnalysis) -> Table:
             format_score(move.score_before),
             format_score(move.score_after),
             str(move.centipawn_loss),
+            f"{move.win_probability_loss:.1f}",
             tag.value.capitalize(),
             style=STYLES[tag],
         )
@@ -79,6 +80,8 @@ def _summary_table(analysis: GameAnalysis, names: dict[Side, str]) -> Table:
     for summary in summaries:
         table.add_column(Text(names[summary.side]), justify="right")
     table.add_row("Moves", *(str(s.move_count) for s in summaries))
+    accuracies = ("-" if s.accuracy is None else f"{s.accuracy:.1f}%" for s in summaries)
+    table.add_row("Accuracy", *accuracies)
     table.add_row("Average CP loss", *(f"{s.average_centipawn_loss:.1f}" for s in summaries))
     for tag in Classification:
         table.add_row(

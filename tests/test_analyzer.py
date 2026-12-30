@@ -4,9 +4,9 @@ import chess
 
 from chess_analyzer.analyzer import GameAnalyzer
 from chess_analyzer.config import AppConfig
-from chess_analyzer.evaluation import CentipawnClassifier
 from chess_analyzer.models import Classification, MoveNotation, PositionEvaluation, Score, Side
 from chess_analyzer.pgn_loader import load_games
+from chess_analyzer.service import create_judge
 from chess_analyzer.statistics import summarize_player
 
 
@@ -24,12 +24,7 @@ class ScriptedEvaluator:
 
 def test_analyses_each_move():
     evaluator = ScriptedEvaluator((30, "e2e4"), (30, "e7e5"), (150, "d2d4"))
-    config = AppConfig()
-    analyzer = GameAnalyzer(
-        evaluator,
-        CentipawnClassifier(config.classification),
-        score_cap=config.evaluation.score_cap,
-    )
+    analyzer = GameAnalyzer(evaluator, create_judge(AppConfig()))
     [game] = load_games("1. e4 f6 *")
     analysis = analyzer.analyze(game)
 

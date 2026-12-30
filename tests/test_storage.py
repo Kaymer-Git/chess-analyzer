@@ -1,26 +1,29 @@
+import json
 import sqlite3
+from dataclasses import asdict
 
 import pytest
 
 from chess_analyzer.errors import StorageError
+from chess_analyzer.config import AppConfig
 from chess_analyzer.models import (
-    AnalyzedMove,
-    Classification,
-    GameAnalysis,
+    EvaluatedGame,
+    EvaluatedMove,
     MoveNotation,
     Score,
     Side,
 )
 from chess_analyzer.pgn_loader import load_games
+from chess_analyzer.service import create_judge
 from chess_analyzer.storage import ReviewStore
 
 [GAME] = load_games("1. e4 *")
 MOVE = MoveNotation("e4", "e2e4")
-ANALYSIS = GameAnalysis(
+EVALUATED = EvaluatedGame(
     headers=GAME.headers,
     initial_fen=GAME.initial_board.fen(),
     moves=(
-        AnalyzedMove(
+        EvaluatedMove(
             ply=1,
             move_number=1,
             side=Side.WHITE,
@@ -31,18 +34,17 @@ ANALYSIS = GameAnalysis(
             best_line=(MOVE,),
             score_before=Score.cp(20),
             score_after=Score.mate(0, Side.BLACK),
-            centipawn_loss=0,
-            classification=Classification.BEST,
         ),
     ),
 )
+ANALYSIS = create_judge(AppConfig()).judge_game(EVALUATED)
 
 
 def test_review_survives_reopening_unchanged(tmp_path):
     path = tmp_path / "new folder" / "reviews.db"
     review_id = ReviewStore(path).save(GAME, {"depth": 1}, ANALYSIS)
     reopened = ReviewStore(path)
-    assert reopened.get(review_id).analysis == ANALYSIS
+    assert reopened.get(review_id).game == EVALUATED
     assert reopened.find(GAME, {"depth": 1}).id == review_id
 
 
@@ -52,6 +54,35 @@ def test_same_game_and_settings_is_stored_once(tmp_path):
     assert store.save(GAME, {"depth": 1}, ANALYSIS) == first
     deeper = store.save(GAME, {"depth": 2}, ANALYSIS)
     assert [info.id for info in store.list()] == [deeper, first]
+
+
+def test_upgrades_version_1_files(tmp_path):
+    path = tmp_path / "reviews.db"
+    ReviewStore(path)  # the table itself has not changed since version 1
+    old_analysis = asdict(EVALUATED)
+    [move] = old_analysis["moves"]
+    old_analysis["moves"] = [{**move, "centipawn_loss": 0, "classification": "best"}]
+    engine = {"engine": None, "depth": 12, "time_limit_seconds": None}
+    with sqlite3.connect(path) as db:
+        for number, blunder in enumerate((200, 300), start=1):
+            db.execute(
+                "INSERT INTO reviews VALUES (?, ?, '2026-01-01', ?, ?, 1, ?)",
+                (
+                    number,
+                    f"old {number}",
+                    json.dumps(GAME.headers),
+                    json.dumps({**engine, "blunder": blunder}),
+                    json.dumps(old_analysis),
+                ),
+            )
+        db.execute("PRAGMA user_version = 1")
+    db.close()
+
+    store = ReviewStore(path)
+    [info] = store.list()  # the two differed only in thresholds: the newest stays
+    assert (info.id, info.settings) == (2, engine)
+    assert store.find(GAME, engine).game == EVALUATED
+    assert [info.id for info in ReviewStore(path).list()] == [2]  # and only upgrades once
 
 
 def test_unusable_files_are_reported(tmp_path):

@@ -13,12 +13,24 @@ hash_mb = 128
 # Evaluations are clamped to +/- this value before computing loss, and forced
 # mates count as this value. Stops "+15 to +11" from being called a blunder.
 score_cap = 1000
+# How quickly an advantage turns into winning chances (Lichess's value).
+win_curve = 0.00368208
 
 [classification]
-# Minimum centipawn loss for each tag.
+# "win_probability" (like Lichess: errors count less once a game is decided)
+# or "centipawns" (raw evaluation loss, everywhere the same).
+method = "win_probability"
+# Minimum centipawn loss for each tag, used by the "centipawns" method.
 inaccuracy = 50
 mistake = 100
 blunder = 200
+
+[win_probability]
+# Minimum loss of winning chances for each tag, in percentage points, used by
+# the "win_probability" method.
+inaccuracy = 5
+mistake = 10
+blunder = 15
 
 [web]
 host = "127.0.0.1"                # only reachable from this computer

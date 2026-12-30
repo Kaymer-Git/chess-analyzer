@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from chess_analyzer.errors import StorageError
-from chess_analyzer.models import GameAnalysis
+from chess_analyzer.models import EvaluatedGame, GameAnalysis
 from chess_analyzer.pgn_loader import LoadedGame
-from chess_analyzer.serialization import analysis_from_dict, analysis_to_dict
+from chess_analyzer.serialization import MOVE_FIELDS, game_from_dict, game_to_dict
 
 # Raise this, and add a migration in ReviewStore, whenever the table or the
 # stored analysis format changes.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS reviews (
@@ -48,11 +48,11 @@ class ReviewInfo:
 @dataclass(frozen=True, slots=True)
 class SavedReview:
     id: int
-    analysis: GameAnalysis
+    game: EvaluatedGame
 
 
 class ReviewStore:
-    """Saved reviews, identified by the game and the settings it was analysed with.
+    """Saved reviews, identified by the game and the engine settings used.
 
     Analysing a game again with other settings adds a review; it never replaces
     a deeper one. Connections are opened per call, so any thread may use this.
@@ -69,6 +69,8 @@ class ReviewStore:
             if version > SCHEMA_VERSION:
                 raise StorageError(f"{self._path} was created by a newer version of this program")
             db.execute(_CREATE_TABLE)
+            if version == 1:
+                _migrate_from_v1(db)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def save(self, game: LoadedGame, settings: Mapping[str, Any], analysis: GameAnalysis) -> int:
@@ -84,19 +86,19 @@ class ReviewStore:
                 RETURNING id
                 """,
                 (
-                    _fingerprint(game, settings),
+                    _fingerprint_of(game, settings),
                     datetime.now(UTC).isoformat(timespec="seconds"),
                     json.dumps(dict(analysis.headers)),
                     json.dumps(dict(settings)),
                     len(analysis.moves),
-                    json.dumps(analysis_to_dict(analysis)),
+                    json.dumps(game_to_dict(analysis)),
                 ),
             ).fetchone()
         return review_id
 
     def find(self, game: LoadedGame, settings: Mapping[str, Any]) -> SavedReview | None:
         """The review of this exact game with these exact settings, if there is one."""
-        return self._load("fingerprint = ?", _fingerprint(game, settings))
+        return self._load("fingerprint = ?", _fingerprint_of(game, settings))
 
     def get(self, review_id: int) -> SavedReview | None:
         return self._load("id = ?", review_id)
@@ -123,7 +125,7 @@ class ReviewStore:
             row = db.execute(
                 f"SELECT id, analysis FROM reviews WHERE {condition}", (value,)
             ).fetchone()
-        return SavedReview(row[0], analysis_from_dict(json.loads(row[1]))) if row else None
+        return SavedReview(row[0], game_from_dict(json.loads(row[1]))) if row else None
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -134,11 +136,38 @@ class ReviewStore:
             raise StorageError(f"Saved reviews are unavailable ({self._path}): {error}") from error
 
 
-def _fingerprint(game: LoadedGame, settings: Mapping[str, Any]) -> str:
-    identity = [
-        game.headers,
-        game.initial_board.fen(),
-        [move.uci() for move in game.moves],
-        dict(settings),
-    ]
+def _fingerprint_of(game: LoadedGame, settings: Mapping[str, Any]) -> str:
+    moves = [move.uci() for move in game.moves]
+    return _fingerprint(game.headers, game.initial_board.fen(), moves, settings)
+
+
+def _fingerprint(
+    headers: Mapping[str, str], initial_fen: str, moves: list[str], settings: Mapping[str, Any]
+) -> str:
+    identity = [dict(headers), initial_fen, moves, dict(settings)]
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def _migrate_from_v1(db: sqlite3.Connection) -> None:
+    """Version 1 also stored verdicts, and one review per set of thresholds.
+
+    Reviews that differed only in thresholds are now the same; keep the newest.
+    """
+    rows = db.execute(
+        "SELECT id, settings, analysis FROM reviews ORDER BY created_at DESC, id DESC"
+    ).fetchall()
+    seen = set()
+    for review_id, settings_json, analysis_json in rows:
+        old_settings, game = json.loads(settings_json), json.loads(analysis_json)
+        settings = {key: old_settings[key] for key in ("engine", "depth", "time_limit_seconds")}
+        game["moves"] = [{name: move[name] for name in MOVE_FIELDS} for move in game["moves"]]
+        moves = [move["played"]["uci"] for move in game["moves"]]
+        fingerprint = _fingerprint(game["headers"], game["initial_fen"], moves, settings)
+        if fingerprint in seen:
+            db.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+            continue
+        seen.add(fingerprint)
+        db.execute(
+            "UPDATE reviews SET fingerprint = ?, settings = ?, analysis = ? WHERE id = ?",
+            (fingerprint, json.dumps(settings), json.dumps(game), review_id),
+        )

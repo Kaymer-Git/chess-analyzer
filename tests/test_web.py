@@ -8,10 +8,13 @@ from fastapi.testclient import TestClient
 from chess_analyzer.analyzer import GameAnalyzer
 from chess_analyzer.config import AppConfig
 from chess_analyzer.errors import EngineError, StorageError
-from chess_analyzer.evaluation import CentipawnClassifier
 from chess_analyzer.models import MoveNotation, PositionEvaluation, Score
 from chess_analyzer.presentation.web.app import EventStream, create_app
+from chess_analyzer.service import create_judge
 from chess_analyzer.storage import ReviewStore
+
+
+JUDGE = create_judge(AppConfig())
 
 
 class FirstLegalMove:
@@ -23,12 +26,7 @@ class FirstLegalMove:
 
 @contextmanager
 def fake_analyzer():
-    config = AppConfig()
-    yield GameAnalyzer(
-        FirstLegalMove(),
-        CentipawnClassifier(config.classification),
-        score_cap=config.evaluation.score_cap,
-    )
+    yield GameAnalyzer(FirstLegalMove(), JUDGE)
 
 
 @contextmanager
@@ -43,7 +41,7 @@ def store(tmp_path):
 
 
 def make_client(store, analyzer_factory=fake_analyzer, settings={"depth": 1}):
-    return TestClient(create_app(analyzer_factory, store, settings))
+    return TestClient(create_app(analyzer_factory, JUDGE, store, settings))
 
 
 @pytest.fixture

@@ -1,10 +1,27 @@
 import pytest
 
-from chess_analyzer.config import ClassificationConfig
-from chess_analyzer.evaluation import CentipawnClassifier, MoveAssessment, assess_move
-from chess_analyzer.models import Classification, Score, Side
+from chess_analyzer.config import AppConfig, ClassificationConfig, WinProbabilityConfig
+from chess_analyzer.evaluation import MoveJudge, create_classifier, move_accuracy, win_probability
+from chess_analyzer.models import Classification, EvaluatedMove, MoveNotation, Score, Side
 
 W, B = Side.WHITE, Side.BLACK
+CURVE = AppConfig().evaluation.win_curve
+
+
+def judge(side, before, after, config=AppConfig(), best="d2d4"):
+    move = EvaluatedMove(
+        ply=1,
+        move_number=1,
+        side=side,
+        fen_before="",
+        fen_after="",
+        played=MoveNotation("e4", "e2e4"),
+        best=MoveNotation("?", best),
+        best_line=(),
+        score_before=before,
+        score_after=after,
+    )
+    return MoveJudge(create_classifier(config), config.evaluation).judge(move)
 
 
 @pytest.mark.parametrize(
@@ -20,13 +37,33 @@ W, B = Side.WHITE, Side.BLACK
     ],
 )
 def test_centipawn_loss(side, before, after, expected):
-    move = assess_move(side, before, after, is_best_move=False, score_cap=1000)
-    assert move.centipawn_loss == expected
+    assert judge(side, before, after).centipawn_loss == expected
 
 
 def test_best_move_has_no_loss():
-    move = assess_move(W, Score.cp(50), Score.cp(20), is_best_move=True, score_cap=1000)
-    assert move.centipawn_loss == 0
+    move = judge(W, Score.cp(50), Score.cp(-300), best="e2e4")
+    assert (move.centipawn_loss, move.win_probability_loss, move.accuracy) == (0, 0, 100)
+    assert move.classification is Classification.BEST
+
+
+def test_win_probability_curve():
+    assert win_probability(0, CURVE) == 50
+    assert win_probability(100, CURVE) == pytest.approx(59.1, abs=0.05)
+    assert win_probability(-100, CURVE) == pytest.approx(40.9, abs=0.05)
+
+
+def test_win_probability_loss_is_from_the_movers_side():
+    white = judge(W, Score.cp(0), Score.cp(-100))
+    black = judge(B, Score.cp(0), Score.cp(100))
+    assert white.win_probability_loss == pytest.approx(9.1, abs=0.05)
+    assert black.win_probability_loss == pytest.approx(white.win_probability_loss)
+
+
+def test_methods_disagree_once_the_game_is_decided():
+    before, after = Score.cp(900), Score.cp(690)
+    centipawns = AppConfig(classification=ClassificationConfig(method="centipawns"))
+    assert judge(W, before, after).classification is Classification.GOOD
+    assert judge(W, before, after, centipawns).classification is Classification.BLUNDER
 
 
 @pytest.mark.parametrize(
@@ -39,7 +76,18 @@ def test_best_move_has_no_loss():
         (30, Classification.BLUNDER),
     ],
 )
-def test_classification_uses_configured_thresholds(loss, expected):
-    classifier = CentipawnClassifier(ClassificationConfig(inaccuracy=10, mistake=20, blunder=30))
-    move = MoveAssessment(W, Score.cp(0), Score.cp(-loss), loss, is_best_move=False)
-    assert classifier.classify(move) is expected
+def test_centipawn_thresholds_are_configurable(loss, expected):
+    config = AppConfig(classification=ClassificationConfig("centipawns", 10, 20, 30))
+    assert judge(W, Score.cp(0), Score.cp(-loss), config).classification is expected
+
+
+def test_win_probability_thresholds_are_configurable():
+    config = AppConfig(win_probability=WinProbabilityConfig(1, 2, 9))
+    assert judge(W, Score.cp(0), Score.cp(-100)).classification is Classification.INACCURACY
+    assert judge(W, Score.cp(0), Score.cp(-100), config).classification is Classification.BLUNDER
+
+
+def test_move_accuracy_follows_the_lichess_curve():
+    assert move_accuracy(0) == 100
+    assert move_accuracy(10) == pytest.approx(64.6, abs=0.1)
+    assert move_accuracy(100) == 0

@@ -53,17 +53,29 @@ Depth, thresholds and engine options are in [`config.toml`](config.toml).
 
 Centipawn loss is the drop in evaluation, from the mover's side, between the
 position before the move (assuming best play) and the position after it.
+Win-probability loss is the same drop measured in winning chances, using
+Lichess's curve: losing a pawn costs 9 points in an equal position, but only
+about 1.5 when already nine pawns ahead.
 
-| Verdict    | Default rule            |
-|------------|-------------------------|
-| Best       | matches the engine move |
-| Good       | loss under 50           |
-| Inaccuracy | loss 50 to 99           |
-| Mistake    | loss 100 to 199         |
-| Blunder    | loss 200 or more        |
+| Verdict    | `win_probability` (default) | `centipawns`     |
+|------------|-----------------------------|------------------|
+| Best       | matches the engine move     | same             |
+| Good       | loss under 5 points         | loss under 50    |
+| Inaccuracy | 5 to under 10               | 50 to 99         |
+| Mistake    | 10 to under 15              | 100 to 199       |
+| Blunder    | 15 or more                  | 200 or more      |
+
+Choose with `method` under `[classification]` in `config.toml`; both sets of
+thresholds are there too. Changes apply to saved reviews as well, without
+running Stockfish again.
+
+Accuracy uses Lichess's formula: each move scores 0 to 100 by the winning chances
+it lost, and moves in volatile stretches of the game count for more. Expect it to
+be close to Lichess's figure, not equal: the engine and depth differ.
 
 Evaluations are capped at +/-1000 first, and a forced mate counts as the cap. So
-missing a mate while staying ten pawns ahead costs nothing.
+missing a mate while staying ten pawns ahead costs nothing. Unlike Lichess, there
+is no extra penalty for allowing a forced mate in an already lost position.
 
 ## Structure
 
@@ -73,10 +85,10 @@ src/chess_analyzer/
   config.py         Settings, defaults, TOML loading
   pgn_loader.py     PGN text -> validated games
   engine.py         Stockfish process; PositionEvaluator interface
-  evaluation.py     Centipawn loss; MoveClassifier interface
+  evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
-  serialization.py  Analysis <-> plain JSON data
+  serialization.py  Evaluated game <-> plain JSON data
   storage.py        Saved reviews (SQLite)
   service.py        Assembles a ready analyzer from settings, for any UI
   options.py        Command-line options shared by both commands
@@ -95,5 +107,6 @@ Where to extend:
   yields each move as it is analysed.
 - **Web features**: each file in `static/js` is one view (`board`, `graph`,
   `review`, `history`); `app.js` holds the state and connects them.
-- **Different classification** (e.g. win probability): implement `MoveClassifier`.
+- **Different classification**: implement `MoveClassifier` and add it to
+  `create_classifier()`.
 - **Different engine or a cache**: implement `PositionEvaluator`.

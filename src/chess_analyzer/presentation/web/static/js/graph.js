@@ -1,5 +1,5 @@
 import { el, svg } from "./dom.js";
-import { TAGS, formatScore, isError, moveLabel, whiteChances } from "./score.js";
+import { TAGS, formatScore, isError, moveLabel, shareAfter, shareBefore } from "./score.js";
 
 /** Evaluation over the game. Click to jump to a move, hover for its details. */
 export class EvaluationGraph {
@@ -21,15 +21,15 @@ export class EvaluationGraph {
     this.#hideTip();
     if (!moves.length) return this.container.replaceChildren(this.cursor);
 
-    const scores = [moves[0].score_before, ...moves.map((move) => move.score_after)];
-    const points = scores.map((score, i) => `${this.#x(i)} ${100 - whiteChances(score)}`);
+    const shares = [shareBefore(moves[0]), ...moves.map(shareAfter)];
+    const points = shares.map((share, i) => `${this.#x(i)} ${100 - share}`);
     const drawing = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" },
       svg("path", { class: "area", d: `M0 100 L${points.join(" L")} L${this.#x(moves.length)} 100 Z` }),
       svg("line", { class: "middle", x1: 0, x2: 100, y1: 50, y2: 50 }));
     const dots = moves.filter(isError).map((move) => {
       const dot = el("i", { className: `dot ${move.classification}` });
       dot.style.left = `${this.#x(move.ply)}%`;
-      dot.style.top = `${100 - whiteChances(move.score_after)}%`;
+      dot.style.top = `${100 - shareAfter(move)}%`;
       return dot;
     });
     this.container.replaceChildren(drawing, this.hover, this.cursor, ...dots, this.tip);
