@@ -12,16 +12,20 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const envelope = (p, attack = 0.2, release = 0.3) => Math.min(smoothstep(p, 0, attack), 1 - smoothstep(p, 1 - release, 1));
 const shortestTurn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const easeOut = (p) => 1 - (1 - p) ** 3;
+/** Weight has to be set in motion: a slow start, and a quicker, softly caught end. */
+const heave = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 2.4 / 2);
+/** How far cloth and forearms trail behind, as a part of the gesture. */
+const FOLLOWING = 0.03;
 const NOTHING = { update() {}, dispose() {} };
 
 /** Add an object for as long as the effect lasts. */
-function temporary(stage, object, update, { geometry = true } = {}) {
-  stage.scene.add(object);
+function temporary(stage, object, update, { on = stage.scene } = {}) {
+  on.add(object);
   return {
     update,
     dispose() {
-      stage.scene.remove(object);
-      if (geometry && !object.isSprite) object.geometry?.dispose();
+      on.remove(object);
+      if (!object.isSprite) object.geometry?.dispose();
       object.material?.dispose();
     },
   };
@@ -34,13 +38,21 @@ export const EFFECTS = {
     if (!piece || !from) return NOTHING;
     const [start, end] = [stage.placeOf(from), stage.placeOf(to)];
     const jump = piece.type === "N" ? 0.9 : 0.25;
+    const way = new THREE.Vector3(end.z - start.z, 0, start.x - end.x).normalize();
     return {
       update(p) {
         const eased = smoothstep(p, 0, 1);
         piece.position.lerpVectors(start, end, eased);
-        piece.position.y = Math.sin(eased * Math.PI) * jump;
+        piece.position.y = Math.sin(eased * Math.PI) ** 0.8 * jump;
+        // As if a hand carried it: leaning into the way, and set down upright.
+        const lean = Math.sin(eased * Math.PI * 2) * 0.09;
+        piece.setRotationFromAxisAngle(way, -lean);
+        piece.rotateY(piece.facing);
       },
-      dispose: () => piece.position.copy(end),
+      dispose() {
+        piece.position.copy(end);
+        piece.rotation.set(0, piece.facing, 0);
+      },
     };
   },
 
@@ -50,14 +62,16 @@ export const EFFECTS = {
     if (!piece) return NOTHING;
     const toViewer = shortestTurn(piece.facing, Math.atan2(stage.camera.position.x - piece.position.x, stage.camera.position.z - piece.position.z) + 0.35);
     const keys = [{ at: 0, pose: {} }, ...frames, { at: 1, pose: {} }];
+    const poseAt = (p) => {
+      const next = Math.max(1, keys.findIndex(({ at }) => at >= p));
+      const [a, b] = [keys[next - 1], keys[next]];
+      const mix = heave(clamp((p - a.at) / (b.at - a.at), 0, 1));
+      return Object.fromEntries(Object.entries(REST).map(([name, rest]) => [name, lerp(a.pose[name] ?? rest, b.pose[name] ?? rest, mix)]));
+    };
     return {
       update(p) {
         piece.rotation.y = piece.facing + toViewer * envelope(p, 0.16, 0.14);
-        const next = Math.max(1, keys.findIndex(({ at }) => at >= p));
-        const [a, b] = [keys[next - 1], keys[next]];
-        const mix = smoothstep(p, a.at, b.at);
-        piece.pose(Object.fromEntries(Object.entries(REST).map(([name, rest]) =>
-          [name, lerp(a.pose[name] ?? rest, b.pose[name] ?? rest, mix)])));
+        piece.pose(poseAt(p), poseAt(Math.max(0, p - FOLLOWING)));
       },
       dispose() {
         piece.rotation.y = piece.facing;
@@ -70,7 +84,7 @@ export const EFFECTS = {
   glow(stage, { to, color }, { strength = 1 }) {
     const piece = stage.pieceOn(to);
     if (!piece) return NOTHING;
-    const material = stage.pieceMaterial.clone();
+    const material = piece.material.clone();
     material.emissive.set(color);
     piece.setMaterial(material);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: spotTexture(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -81,14 +95,14 @@ export const EFFECTS = {
     return {
       update(p, seconds) {
         const level = envelope(p) * strength * (0.88 + 0.12 * Math.sin(seconds * 9));
-        material.emissiveIntensity = level * 0.2;
-        halo.material.opacity = level * 0.36;
+        material.emissiveIntensity = level * 0.5;
+        halo.material.opacity = level * 0.2;
         halo.position.copy(piece.position).y += piece.height * 0.5;
         lamp.position.copy(piece.position).y += piece.height + 0.5;
-        lamp.intensity = level * 5;
+        lamp.intensity = level * 9;
       },
       dispose() {
-        piece.setMaterial(stage.pieceMaterial);
+        piece.setMaterial(piece.material);
         stage.scene.remove(halo);
         material.dispose();
         halo.material.dispose();
@@ -186,7 +200,7 @@ export const EFFECTS = {
       sprite.scale.setScalar(apparent * easeOut(grow) * overshoot * (1 - smoothstep(p, 0.88, 1) * 0.6) || 0.001);
       sprite.material.opacity = 1 - smoothstep(p, 0.88, 1);
       sprite.position.copy(base).y += (piece?.height ?? 1) + 0.2 + apparent * 0.5 + Math.sin(seconds * 3) * 0.04;
-    });
+    }, { on: stage.overlay });
     return {
       update: shown.update,
       dispose() {

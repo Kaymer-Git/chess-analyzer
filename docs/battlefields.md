@@ -39,16 +39,19 @@ One file in `environments/`, listed in `environments/index.js`:
 | `lighting.ambient` | `color`, `intensity` |
 | `armies` | Armies that suit it. The first is its own and makes the matching set |
 
-`frame`, `surroundings` and `lighting` are optional; the classic board has none. Scenery
-for 3D is built from simple shapes in `PROPS` in `renderers/three/world.js`.
+`frame`, `surroundings` and `lighting` are optional; the classic board has none.
+
+How it looks in 3D is in `environments/dioramas.js`, under the same id: which scanned materials
+the board and the ground are made of, what grows and stands where, and the light. A new
+one can use the materials and models that are there; [models.md](models.md) says how to make more.
 
 ## An army
 
 One file in `armies/`, listed in `armies/index.js`: a palette for each side and six
 drawings. `draw.js` describes the canvas and the classes used for colours, and
 `parts.js` has shared shapes. Any army works on any battlefield.
-In 3D its soldiers are described in `armies/miniatures.js`, by the names of the parts in
-`renderers/three/equipment.js`.
+In 3D it also needs a model, `assets/armies/<id>.glb`, and paint in `armies/miniatures.js`.
+See [models.md](models.md).
 
 Keep pieces recognisable: each type has the same basic outline in every army
 (`parts.js` lists them), and a rim that contrasts with the piece.
@@ -58,40 +61,40 @@ enough contrast, and that no two pieces are the same.
 
 ## The 3D renderer
 
+It aims for the look of a photographed miniature diorama.
+
 | File | What it does |
 |------|--------------|
-| `renderer.js` | Camera, pieces, marks. Draws a frame only when something changed |
-| `world.js` | Board, ground, horizon, scenery and light |
+| `renderer.js` | Camera, pieces, marks. Draws only when something changed |
+| `picture.js` | Lens and film: depth of field, soft light, tone mapping |
+| `world.js` | Puts board, land, scenery and light together |
+| `ground.js` | The board and the land, from scanned materials, and what is strewn over it |
+| `surfaces.js` | The one material that all models share |
 | `miniature.js` | A piece with joints that can be posed |
-| `equipment.js` | Helmets, weapons, shields and fortresses |
+| `assets.js` | Loads models, textures and skies, each once |
 | `effects.js` | Building blocks for cinematics, see [cinematics.md](cinematics.md) |
-| `textures.js` | Pictures painted on canvases, from the same configuration as the flat board |
-| `sculpt.js` | Merges simple shapes into one mesh |
+| `textures.js` | Small pictures for effects and signs |
+
+**Moving and still pictures.** While something moves, the scene is drawn once per frame, with one
+sharp shadow for the sun and one for the sky. As soon as it stands still, up to 72 more pictures
+are added up (`PHOTO` in `picture.js`), each with the light, the lens and the film in slightly
+different places. That is what gives soft shadows, dark corners, a natural depth of field and
+smooth edges. After that nothing is drawn until something changes, so a still board costs nothing.
+
+**Speed.** Pieces near the camera use the fine model, the others the coarse one. On computers
+that can't keep up while something moves, the resolution is lowered (`SLOW` in `renderer.js`), and
+photographs stop after a few seconds with fewer pictures.
 
 Whether 2D or 3D is used is decided in `js/view-mode.js` and nowhere else.
 Any other renderer needs `setTheme(theme)`, `draw(scene)`, `render()` and `dispose()`, and an
 entry in `RENDERERS` in `battlefield.js`.
 
-### Realistic models
-
-The soldiers are put together from simple shapes, so that they need no files. For realistic
-ones, each army needs artwork that has to be made or licensed:
-
-- six rigged models per army (pawn, knight with horse, bishop, queen, king, rook), as glTF
-  (`.glb`), about 5,000 to 15,000 triangles each, with textures of 1024 pixels
-- one unit as the width of a square, standing on y = 0 and facing +z
-- materials named for the parts that take the side's colours
-- animation clips `rest`, `great` and `brilliant`, or bones for the joints listed as `REST`
-  in `miniature.js`; with those, the existing gestures work unchanged
-
-They go in place of `Miniature`: anything with `pose()`, `tip()`, `setMaterial()`, `height`
-and `facing` works. three.js loads them with its `GLTFLoader` and plays clips with its
-`AnimationMixer`; neither is in the bundled file yet.
-
 ### Updating three.js
 
-`vendor/three.module.min.js` is version 0.188.0, bundled from the npm package with
-`esbuild build/three.module.js --bundle --minify --format=esm --legal-comments=inline`.
+`vendor/three.module.min.js` is version 0.188.0 with its loaders for models and skies, bundled from
+the npm package. In a folder with `three` and `esbuild` installed:
+`esbuild vendor.js --bundle --minify --format=esm --legal-comments=inline`, with
+`tools/miniatures/vendor.js`.
 
 ## Marked squares
 

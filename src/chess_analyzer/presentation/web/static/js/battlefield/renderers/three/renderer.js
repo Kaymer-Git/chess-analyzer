@@ -2,13 +2,20 @@
 // It also is the stage for cinematics: see effects.js for what can be done with it.
 import * as THREE from "../../../../vendor/three.module.min.js";
 import { TAGS, tagColors } from "../../../score.js";
+import { loadArmy } from "./assets.js";
 import { EFFECTS } from "./effects.js";
-import { Miniature } from "./miniature.js";
+import { Miniature, Troop } from "./miniature.js";
+import { Picture } from "./picture.js";
 import { badgeTexture } from "./textures.js";
 import { World } from "./world.js";
 
-const VIEW = { elevation: 0.98, distance: 15.5, height: -0.15 };
+const VIEW = { elevation: 0.86, distance: 15.2, height: -0.1 };
 const LIMITS = { elevation: [0.2, 1.5] };
+const FINE_MODELS_WITHIN = 7.5; // squares from the camera
+const APERTURE = { near: 0.045, far: 0.09 }; // width of the lens opening, up close and over the board
+const STILL_AFTER = 0.14; // seconds without a change
+const SLOW = { frame: 0.045, smallest: 0.75 }; // frames that take longer lower the resolution
+const SIDES = ["white", "black"];
 const { clamp, lerp } = THREE.MathUtils;
 
 export class ThreeRenderer {
@@ -20,16 +27,16 @@ export class ThreeRenderer {
   constructor({ container, board }) {
     this.container = container;
     this.element = board;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer = new THREE.WebGLRenderer({ powerPreference: "high-performance" });
     this.renderer.shadowMap.enabled = true;
+    this.picture = new Picture(this.renderer);
+    this.ratio = Math.min(devicePixelRatio, 2);
     board.replaceChildren(this.renderer.domElement);
     container.classList.add("three-d");
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 90);
-    this.pieceMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, side: THREE.DoubleSide });
+    this.overlay = new THREE.Scene(); // signs, which stay crisp and keep their exact colours
     // Always present, because adding a light makes three.js rebuild every material.
     this.lamp = new THREE.PointLight("#fff", 0, 7);
     this.marks = new THREE.Group();
@@ -39,23 +46,64 @@ export class ThreeRenderer {
     this.resizing.observe(board);
   }
 
-  setTheme({ environment, armies }) {
-    this.armies = armies;
-    this.markColors = environment.marks;
-    this.container.dataset.environment = environment.id;
+  /** Fetch what a theme needs, so that it can be shown at once. */
+  static prepare({ environment, armies }) {
+    return Promise.all([World.fetch(environment), ...SIDES.map((side) => loadArmy(armies[side].id))]);
+  }
+
+  /** The old look stays until the new one is complete. */
+  async setTheme({ environment, armies }) {
+    this.wanted = { environment, armies };
+    const { wanted } = this;
+    const already = this.world && this.theme.environment.id === environment.id;
+    this.element.classList.add("loading");
+    try {
+      const [world, ...troops] = await Promise.all([already ? this.world : World.load(environment), ...SIDES.map((side) => Troop.load(armies[side].id, side))]);
+      if (this.disposed || this.wanted !== wanted) {
+        if (!already) world.dispose();
+        return;
+      }
+      if (!already) this.enter(world);
+      this.container.dataset.environment = environment.id;
+      this.markColors = environment.marks;
+      for (const troop of Object.values(this.troops ?? {})) troop.dispose();
+      this.troops = Object.fromEntries(troops.map((troop) => [troop.side, troop]));
+      this.theme = wanted;
+      this.clearPieces();
+      if (this.drawn) this.draw(this.drawn);
+    } catch (error) {
+      console.warn("The new look couldn't be loaded:", error); // the old one stays
+    } finally {
+      if (this.wanted === wanted) this.element.classList.remove("loading");
+    }
+  }
+
+  enter(world) {
     if (this.world) {
       this.scene.remove(this.world);
       this.world.dispose();
     }
-    this.world = new World(environment, () => this.render());
-    this.scene.add(this.world);
-    this.render();
+    this.world = world;
+    this.scene.add(world);
+    world.hang(this.scene);
   }
 
-  draw({ pieces, flipped, lastMove, arrow, targets }) {
-    this.flipped = flipped;
-    this.arrangePieces(pieces);
-    this.drawMarks({ lastMove, arrow, targets });
+  clearPieces() {
+    for (const piece of this.pieces.values()) this.dismiss(piece);
+    this.pieces.clear();
+  }
+
+  dismiss(piece) {
+    this.scene.remove(piece);
+    piece.dispose();
+  }
+
+  draw(scene) {
+    this.drawn = scene;
+    if (!this.troops) return; // still loading
+    this.flipped = scene.flipped;
+    this.arrangePieces(scene.pieces);
+    this.drawMarks(scene);
     this.render();
   }
 
@@ -63,24 +111,24 @@ export class ThreeRenderer {
   arrangePieces(wanted) {
     const spare = [];
     for (const [square, piece] of this.pieces) {
-      if (matches(piece, wanted[square], this.armies)) continue;
+      if (matches(piece, wanted[square])) continue;
       this.pieces.delete(square);
       spare.push(piece);
     }
     for (const [square, { side, type }] of Object.entries(wanted)) {
       if (this.pieces.has(square)) continue;
-      const found = spare.findIndex((piece) => matches(piece, { side, type }, this.armies));
-      const piece = found >= 0 ? spare.splice(found, 1)[0] : new Miniature(this.armies[side], side, type, this.pieceMaterial);
+      const found = spare.findIndex((piece) => matches(piece, { side, type }));
+      const piece = found >= 0 ? spare.splice(found, 1)[0] : new Miniature(this.troops[side], type);
       piece.position.copy(this.placeOf(square));
       this.scene.add(piece);
       this.pieces.set(square, piece);
     }
-    this.scene.remove(...spare);
+    for (const piece of spare) this.dismiss(piece);
   }
 
   drawMarks({ lastMove, arrow, targets }) {
-    for (const mark of [...this.marks.children]) {
-      this.marks.remove(mark);
+    for (const mark of [...this.marks.children, ...this.overlay.children]) {
+      mark.removeFromParent();
       if (!mark.isSprite) mark.geometry.dispose();
       mark.material.map?.dispose();
       mark.material.dispose();
@@ -115,8 +163,7 @@ export class ThreeRenderer {
     this.badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTexture(symbol, color, ink), depthTest: false, transparent: true }));
     this.badge.scale.setScalar(0.46);
     this.badge.position.copy(this.placeOf(square)).y = (piece?.height ?? 0) + 0.3;
-    this.badge.renderOrder = 4;
-    this.marks.add(this.badge);
+    this.overlay.add(this.badge);
   }
 
   /** Solid on the board, and faintly visible through the pieces standing on it. */
@@ -169,7 +216,9 @@ export class ThreeRenderer {
     const angle = turn + orbit * amount;
     this.camera.position.set(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation)).multiplyScalar(distance).add(target);
     this.camera.lookAt(target);
-    this.world?.fill.position.copy(this.camera.position);
+    this.camera.updateMatrixWorld();
+    for (const piece of this.pieces.values()) piece.showDetail(piece.position.distanceTo(this.camera.position) < FINE_MODELS_WITHIN);
+    this.picture.setLens({ focus: this.camera.position.distanceTo(target), aperture: lerp(APERTURE.far, APERTURE.near, near) }, this.world.light.exposure);
   }
 
   /** Drawing happens once per frame at most, and only if something changed. */
@@ -179,10 +228,38 @@ export class ThreeRenderer {
 
   renderNow() {
     cancelAnimationFrame(this.pending);
+    cancelAnimationFrame(this.refining);
+    clearTimeout(this.waiting);
     this.pending = null;
-    if (!this.element.clientWidth || !this.armies) return;
+    if (!this.element.clientWidth || !this.world || !this.picture.size) return;
+    this.keepPace();
     this.placeCamera();
-    this.renderer.render(this.scene, this.camera);
+    this.picture.draw(this.scene, this.camera, this.world);
+    this.picture.show(this.overlay, this.camera);
+    this.waiting = setTimeout(() => this.refine(), STILL_AFTER * 1000);
+  }
+
+  /** Nothing moves any more, so there is time for a better picture. */
+  refine() {
+    if (!this.element.clientWidth) return;
+    const more = this.picture.refine(this.scene, this.camera, this.world, performance.now() / 1000);
+    this.picture.show(this.overlay, this.camera);
+    if (more) this.refining = requestAnimationFrame(() => this.refine());
+    else this.element.dataset.photo = this.picture.count;
+  }
+
+  /** On computers that can't keep up while something moves, draw fewer pixels. */
+  keepPace() {
+    delete this.element.dataset.photo;
+    const now = performance.now() / 1000;
+    const passed = now - (this.last ?? 0);
+    this.last = now;
+    if (passed > 0.5) this.slow = 0;
+    else this.slow = passed > SLOW.frame ? (this.slow ?? 0) + 1 : Math.max(0, (this.slow ?? 0) - 1);
+    if (this.slow < 12 || this.ratio <= SLOW.smallest) return;
+    this.slow = 0;
+    this.ratio = Math.max(SLOW.smallest, this.ratio * 0.75);
+    this.picture.resize(this.element.clientWidth, this.element.clientHeight, this.ratio);
   }
 
   resize() {
@@ -190,7 +267,7 @@ export class ThreeRenderer {
     if (!clientWidth) return;
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(clientWidth, clientHeight);
+    this.picture.resize(clientWidth, clientHeight, this.ratio);
     this.renderNow(); // resizing clears the picture
   }
 
@@ -212,16 +289,21 @@ export class ThreeRenderer {
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.pending);
+    cancelAnimationFrame(this.refining);
+    clearTimeout(this.waiting);
     this.resizing.disconnect();
+    this.clearPieces();
+    for (const troop of Object.values(this.troops ?? {})) troop.dispose();
     this.world?.dispose();
-    this.pieceMaterial.dispose();
+    this.picture.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.element.replaceChildren();
+    this.element.classList.remove("loading");
     this.container.classList.remove("three-d");
   }
 }
 
-const matches = (piece, wanted, armies) =>
-  wanted && piece.side === wanted.side && piece.type === wanted.type && piece.armyId === armies[wanted.side].id;
+const matches = (piece, wanted) => wanted && piece.side === wanted.side && piece.type === wanted.type;

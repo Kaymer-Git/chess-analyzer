@@ -2,7 +2,7 @@
 // a theme (how it looks) to a renderer (how it is drawn), and starts cinematics.
 //
 // A renderer has setTheme(theme), draw(scene), render() and dispose(). One that can play
-// cinematics also has `effects`. See docs/battlefields.md.
+// cinematics also has `effects`, and one that has to load something a static prepare(theme). See docs/battlefields.md.
 import { TAGS, tagColors } from "../score.js";
 import { resolveTheme } from "./loadout.js";
 import { FlatRenderer } from "./renderers/flat.js";
@@ -43,6 +43,7 @@ export class Battlefield {
         let Renderer = this.renderers[mode]();
         // The old picture stays up while 3D is loading.
         if (Renderer instanceof Promise) Renderer = await Renderer;
+        if (Renderer.prepare) await Renderer.prepare(resolveTheme(this.loadout));
         if (this.mode !== mode) return; // changed again meanwhile
         this.renderer?.dispose();
         this.renderer = null;

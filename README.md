@@ -145,6 +145,7 @@ src/chess_analyzer/
         js/cinematics/   Animations by verdict, see docs/cinematics.md
         js/panels/       Tabs beside the board, and the 2D/3D switch
         js/view-mode.js  Whether the board is in 2D or 3D
+        assets/          3D models, scanned textures and skies, see docs/models.md
         vendor/          three.js, for 3D
 ```
 
@@ -162,6 +163,10 @@ Where to extend:
 
 Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
 (CC0). `tools/build_openings.py` rebuilds the bundled list.
+
+The 3D view uses the MakeHuman body (CC0), a horse by Mirada (Apache 2.0), chess pieces from
+"A Beautiful Game" by Moeen and Mujtaba Sayed (CC BY 4.0), and scans from ambientCG and Poly Haven
+(CC0). [docs/models.md](docs/models.md) has the details; its scripts in `tools/miniatures` made the rest.
 
 Analysis is by [Stockfish](https://stockfishchess.org) (GPL-3.0), downloaded from
 its [official releases](https://github.com/official-stockfish/Stockfish/releases).

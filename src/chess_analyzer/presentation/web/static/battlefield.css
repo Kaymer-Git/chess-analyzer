@@ -73,6 +73,11 @@
 .three-d .board { display: block; border-radius: 8px; }
 .three-d canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .three-d canvas:active { cursor: grabbing; }
+.three-d .board { position: relative; background: #26221d; }
+.three-d .loading::after {
+  content: "Setting up the miniatures…"; position: absolute; inset: auto 0 12px; width: max-content; margin: 0 auto;
+  padding: 5px 12px; border-radius: 20px; background: rgb(20 17 14 / .72); color: #f3e9d8; font-size: 13px; pointer-events: none;
+}
 
 /* Choosing a battlefield, in the side panel. */
 .battlefield-preview .battlefield { width: min(100%, 290px); margin: 0 auto; }

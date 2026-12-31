@@ -1,12 +1,5 @@
-// Pictures for the 3D scene, painted on canvases. The board and the horizon come from the
-// same configuration as the flat version.
+// Small pictures for effects and signs in the 3D scene, painted on canvases.
 import * as THREE from "../../../../vendor/three.module.min.js";
-import { squares } from "../../scene.js";
-
-const SQUARE = 192; // pixels
-const RIM = 96;
-const BOARD_PIXELS = 8 * SQUARE + 2 * RIM;
-export const RIM_WIDTH = RIM / SQUARE; // in squares
 
 function canvas(width, height) {
   return Object.assign(document.createElement("canvas"), { width, height }).getContext("2d");
@@ -16,86 +9,6 @@ function toTexture(context) {
   const texture = new THREE.CanvasTexture(context.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  return texture;
-}
-
-async function loadSvg(markup) {
-  const image = new Image();
-  image.src = `data:image/svg+xml,${encodeURIComponent(markup)}`;
-  await image.decode();
-  return image;
-}
-
-/** The board with its rim. Plain colours show at once and `onReady` is called with the details. */
-export function boardTexture({ light, dark, frame = CLASSIC_FRAME }, onReady) {
-  const context = canvas(BOARD_PIXELS, BOARD_PIXELS);
-  const texture = toTexture(context);
-  const paint = (images) => {
-    context.fillStyle = frame.color;
-    context.fillRect(0, 0, BOARD_PIXELS, BOARD_PIXELS);
-    context.strokeStyle = frame.trim;
-    context.lineWidth = 8;
-    context.strokeRect(RIM - 6, RIM - 6, 8 * SQUARE + 12, 8 * SQUARE + 12);
-    squares(false).forEach((square, i) => {
-      const [column, row] = [i % 8, i >> 3];
-      const [x, y] = [RIM + column * SQUARE, RIM + row * SQUARE];
-      context.fillStyle = (square.dark ? dark : light).color;
-      context.fillRect(x, y, SQUARE, SQUARE);
-      const image = square.dark ? images?.dark : images?.light;
-      const part = image && image.width / 4; // a texture covers four by four squares
-      if (image) context.drawImage(image, (column % 4) * part, (row % 4) * part, part, part, x, y, SQUARE, SQUARE);
-    });
-    paintCoordinates(context, readableOn(frame.color));
-    texture.needsUpdate = true;
-  };
-  paint(null);
-  if (light.texture) {
-    Promise.all([loadSvg(light.texture), loadSvg(dark.texture)])
-      .then((images) => { paint({ light: images[0], dark: images[1] }); onReady(); })
-      .catch(() => {}); // the plain colours stay
-  }
-  return texture;
-}
-
-/** Light or dark letters, whichever stands out more. */
-const readableOn = (color) => (new THREE.Color(color).getHSL({}).l > 0.4 ? "#2c1d10" : "#f3e6c8");
-
-export const CLASSIC_FRAME = { color: "#6b4a2f", edge: "#3f2a1a", trim: "#c9a66b" };
-
-/** On all four sides, readable for whoever sits there. */
-function paintCoordinates(context, color) {
-  context.fillStyle = color;
-  context.font = `600 ${RIM * 0.5}px system-ui, sans-serif`;
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  for (const turn of [0, Math.PI]) {
-    context.save();
-    context.translate(BOARD_PIXELS / 2, BOARD_PIXELS / 2);
-    context.rotate(turn);
-    for (let i = 0; i < 8; i++) {
-      const along = (i - 3.5) * SQUARE;
-      const edge = 4 * SQUARE + RIM / 2 + 3;
-      context.fillText("abcdefgh"[turn ? 7 - i : i], along, edge);
-      context.fillText(String(turn ? i + 1 : 8 - i), -edge, along);
-    }
-    context.restore();
-  }
-}
-
-/** Sky and skyline, to be wrapped around the scene. */
-export function horizonTexture({ sky, skyline }, onReady) {
-  const [width, height] = [2048, 512];
-  const context = canvas(width, height);
-  const gradient = context.createLinearGradient(0, 0, 0, height);
-  sky.forEach((color, i) => gradient.addColorStop(i / (sky.length - 1), color));
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, width, height);
-  const texture = toTexture(context);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.repeat.set(3, 1);
-  loadSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="410" viewBox="0 0 800 160">${skyline}</svg>`)
-    .then((image) => { context.drawImage(image, 0, height - 410); texture.needsUpdate = true; onReady(); })
-    .catch(() => {});
   return texture;
 }
 
