@@ -60,6 +60,10 @@
             <button type="button" data-mode="2d" title="Show the 2D board">2D</button>
             <button type="button" data-mode="3d">3D</button>
           </div>
+          <div class="segmented" id="zoom" role="group" aria-label="Zoom, in 3D">
+            <button type="button" data-zoom="out" title="Zoom out in 3D (−)" aria-label="Zoom out">−</button>
+            <button type="button" data-zoom="in" title="Zoom closer in 3D (+)" aria-label="Zoom in">+</button>
+          </div>
         </nav>
       </section>
       <aside class="panel" aria-label="Analysis and settings">
@@ -139,6 +143,7 @@
             <dt>Home, End</dt><dd>First and last position</dd>
             <dt>F</dt><dd>Flip the board</dd>
             <dt>V</dt><dd>Switch between 2D and 3D</dd>
+            <dt>+ − 0</dt><dd>Zoom in, out, and back to the whole board (3D)</dd>
             <dt>R</dt><dd>Replay the move's animation (3D)</dd>
             <dt>Esc</dt><dd>Skip an animation</dd>
           </dl>

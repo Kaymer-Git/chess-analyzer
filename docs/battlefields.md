@@ -66,6 +66,7 @@ It aims for the look of a photographed miniature diorama.
 | File | What it does |
 |------|--------------|
 | `renderer.js` | Camera, pieces, marks. Draws only when something changed |
+| `view.js`, `view-controls.js` | Where the user looks from, and mouse, wheel and touch |
 | `picture.js` | Lens and film: depth of field, soft light, tone mapping |
 | `world.js` | Puts board, land, scenery and light together |
 | `ground.js` | The board and the land, from scanned materials, and what is strewn over it |

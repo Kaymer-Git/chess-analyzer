@@ -87,6 +87,11 @@ export class Battlefield {
     if (move.tag) this.cinematics?.play(this.eventFor(move), this.renderer);
   }
 
+  /** Closer by a factor above 1, back to the whole board without one. Only 3D can do it. */
+  zoom(factor) {
+    this.renderer?.zoom?.(factor);
+  }
+
   eventFor({ from, to, tag }) {
     const { side, type } = this.scene.pieces[to];
     const { color } = tagColors(tag);

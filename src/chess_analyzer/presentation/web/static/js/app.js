@@ -13,6 +13,7 @@ import { BattlefieldSelectionPanel } from "./panels/battlefield-selection-panel.
 import { SettingsPanel } from "./panels/settings-panel.js";
 import { Tabs } from "./panels/tabs.js";
 import { ViewModeToggle } from "./panels/view-mode-toggle.js";
+import { ZoomControls, ZOOM_STEP } from "./panels/zoom-controls.js";
 import { ReviewView } from "./review-view.js";
 import { loadViewMode } from "./view-mode.js";
 
@@ -32,13 +33,14 @@ const cinematics = new CinematicController({
   extras: { sound },
   onChange: () => animationPanel.update(),
 });
-const battlefield = new Battlefield({ container: $("battlefield"), board: $("board") }, loadout.value, {
+const battlefield = new Battlefield({ container: $("battlefield"), board: $("board"), canZoom: true }, loadout.value, {
   viewMode, cinematics, onDraw: () => { animationPanel.update(); updatePreview(); },
 });
 loadout.subscribe((value) => battlefield.use(value));
 
 const tabs = new Tabs($("tabs"));
 new ViewModeToggle($("view-mode"), viewMode);
+new ZoomControls($("zoom"), { viewMode, battlefield });
 const battlefieldPanel = new BattlefieldSelectionPanel({ loadout, viewMode });
 const animationPanel = new AnimationSettingsPanel({ settings: animations, viewMode, battlefield, cinematics });
 new SettingsPanel({ loadout, animations, viewMode });
@@ -204,6 +206,10 @@ document.addEventListener("keydown", (event) => {
     Escape: () => cinematics.cancel(),
     r: () => battlefield.replay(),
     v: () => viewMode.set(viewMode.is3D ? "2d" : "3d"),
+    "+": () => battlefield.zoom(ZOOM_STEP),
+    "=": () => battlefield.zoom(ZOOM_STEP), // the same key without Shift
+    "-": () => battlefield.zoom(1 / ZOOM_STEP),
+    0: () => battlefield.zoom(),
   }[event.key];
   if (action) action();
   else review.handleKey(event);

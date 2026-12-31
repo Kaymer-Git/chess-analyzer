@@ -7,26 +7,27 @@ import { EFFECTS } from "./effects.js";
 import { Miniature, Troop } from "./miniature.js";
 import { Picture } from "./picture.js";
 import { badgeTexture } from "./textures.js";
+import { View } from "./view.js";
+import { listenToView, touchActionFor } from "./view-controls.js";
 import { World } from "./world.js";
 
-const VIEW = { elevation: 0.86, distance: 15.2, height: -0.1 };
-const LIMITS = { elevation: [0.2, 1.5] };
 const FINE_MODELS_WITHIN = 7.5; // squares from the camera
-const APERTURE = { near: 0.045, far: 0.09 }; // width of the lens opening, up close and over the board
+const APERTURE = { near: 0.045, zoomed: 0.022, far: 0.09 }; // width of the lens opening: in cinematics, zoomed in, over the board
 const STILL_AFTER = 0.14; // seconds without a change
 // Frames that take longer lower the resolution. If one picture of a photograph takes longer than
 // `still`, there will be no photographs, because the page would respond too late.
 const SLOW = { frame: 0.045, still: 0.2, smallest: 0.75 };
 const SIDES = ["white", "black"];
-const { clamp, lerp } = THREE.MathUtils;
+const { lerp } = THREE.MathUtils;
 
 export class ThreeRenderer {
   effects = EFFECTS;
   pieces = new Map(); // by square
-  view = { turn: 0, elevation: VIEW.elevation };
+  view = new View();
   shot = null; // what a cinematic wants to look at
 
-  constructor({ container, board }) {
+  /** With `canZoom` the wheel, a pinch and `zoom` work; otherwise the board can only be turned. */
+  constructor({ container, board, canZoom = false }) {
     this.container = container;
     this.element = board;
     this.renderer = new THREE.WebGLRenderer({ powerPreference: "high-performance" });
@@ -43,7 +44,9 @@ export class ThreeRenderer {
     this.lamp = new THREE.PointLight("#fff", 0, 7);
     this.marks = new THREE.Group();
     this.scene.add(this.lamp, this.marks);
-    this.listenToPointer();
+    listenToView(this.renderer.domElement, this.view, {
+      canZoom, placeAt: (x, y) => this.placeAt(x, y), squareSize: () => this.squareSize(), turn: () => this.turn, onChange: () => this.viewChanged(),
+    });
     this.resizing = new ResizeObserver(() => this.resize());
     this.resizing.observe(board);
   }
@@ -207,20 +210,20 @@ export class ThreeRenderer {
   // View
 
   placeCamera() {
-    const turn = this.view.turn + (this.flipped ? Math.PI : 0);
     // Whoever moves the camera during a cinematic keeps control of it.
     const { amount = 0, closeness = 0, orbit = 0, on } = (!this.steered && this.shot) || {};
     const near = amount * closeness;
-    const target = new THREE.Vector3(0, VIEW.height, 0);
+    const { view } = this;
+    const target = new THREE.Vector3(view.x, view.height, view.z);
     if (on) target.lerp(this.pieces.get(on)?.position.clone().setY(0.95) ?? target, Math.min(1, near * 1.25));
-    const elevation = lerp(this.view.elevation, Math.min(this.view.elevation, 0.46), near);
-    const distance = lerp(VIEW.distance, 3.6, near);
-    const angle = turn + orbit * amount;
+    const elevation = lerp(view.elevation, Math.min(view.elevation, 0.46), near);
+    const distance = lerp(view.distance, Math.min(view.distance, 3.6), near);
+    const angle = this.turn + orbit * amount;
     this.camera.position.set(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation)).multiplyScalar(distance).add(target);
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld();
     for (const piece of this.pieces.values()) piece.showDetail(piece.position.distanceTo(this.camera.position) < FINE_MODELS_WITHIN);
-    this.picture.setLens({ focus: this.camera.position.distanceTo(target), aperture: lerp(APERTURE.far, APERTURE.near, near) }, this.world.light.exposure);
+    this.picture.setLens({ focus: this.camera.position.distanceTo(target), aperture: lerp(lerp(APERTURE.far, APERTURE.zoomed, view.closeness), APERTURE.near, near) }, this.world.light.exposure);
   }
 
   /** Drawing happens once per frame at most, and only if something changed. */
@@ -237,10 +240,20 @@ export class ThreeRenderer {
     this.pending = null;
     if (!this.element.clientWidth || !this.world || !this.picture.size) return;
     this.keepPace();
+    const moving = this.view.advance(this.sinceLast());
     this.placeCamera();
     this.picture.draw(this.scene, this.camera, this.world);
     this.picture.show(this.overlay, this.camera);
-    if (!this.modest) this.waiting = setTimeout(() => this.refine(), STILL_AFTER * 1000);
+    if (moving) this.render();
+    else if (!this.modest) this.waiting = setTimeout(() => this.refine(), STILL_AFTER * 1000);
+  }
+
+  /** Seconds since the last frame, or one frame's worth after a pause. */
+  sinceLast() {
+    const now = performance.now() / 1000;
+    const passed = now - (this.last ?? 0);
+    this.last = now;
+    return passed > 0.5 ? 1 / 60 : passed;
   }
 
   /** Nothing moves any more, so there is time for a better picture. */
@@ -285,21 +298,34 @@ export class ThreeRenderer {
     this.renderNow(); // resizing clears the picture
   }
 
-  listenToPointer() {
-    const canvas = this.renderer.domElement;
-    canvas.style.touchAction = "pan-y"; // a swipe up or down still scrolls the page
-    canvas.addEventListener("pointerdown", (event) => canvas.setPointerCapture(event.pointerId));
-    canvas.addEventListener("pointermove", (event) => {
-      if (!canvas.hasPointerCapture(event.pointerId)) return;
-      this.view.turn -= event.movementX * 0.008;
-      this.view.elevation = clamp(this.view.elevation + event.movementY * 0.006, ...LIMITS.elevation);
-      this.steered = Boolean(this.shot);
-      this.render();
-    });
-    canvas.addEventListener("dblclick", () => {
-      this.view = { turn: 0, elevation: VIEW.elevation };
-      this.render();
-    });
+  /** Closer by a factor above 1, further away below 1, and back to the whole board without one. */
+  zoom(factor) {
+    if (factor) this.view.zoom(factor);
+    else this.view.reset();
+    this.viewChanged();
+  }
+
+  viewChanged() {
+    this.steered = Boolean(this.shot);
+    this.renderer.domElement.style.touchAction = touchActionFor(this.view);
+    if (this.world) this.render();
+  }
+
+  get turn() {
+    return this.view.turn + (this.flipped ? Math.PI : 0);
+  }
+
+  /** Where the board is under a point of the canvas. Above the horizon there is nothing. */
+  placeAt(x, y) {
+    const { clientWidth, clientHeight } = this.element;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2), this.camera);
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.view.height), new THREE.Vector3()) ?? undefined;
+  }
+
+  /** In pixels, where the camera looks. */
+  squareSize() {
+    return this.element.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.view.distance);
   }
 
   dispose() {
