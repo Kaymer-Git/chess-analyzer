@@ -32,6 +32,10 @@ Then open <http://127.0.0.1:8000>.
    the board, and the green arrow shows the engine's choice when a different move
    was played. The symbol on the board is the verdict on the move just made, and
    great and brilliant moves are animated.
+4. **Battlefield**, below the board, changes the look: six historical and fantasy
+   battlefields, and an army for each side. Pick a matching set or mix them. The
+   preview shows your current position, and nothing changes until you apply it. The
+   choice is remembered in your browser.
 
 Finished reviews are saved in `~/.chess-analyzer/reviews.db` (`[storage]` in
 `config.toml`) and marked "Reviewed" in the list, so they reopen instantly. Going
@@ -126,6 +130,7 @@ src/chess_analyzer/
       server.py     Web command
       app.py        JSON API, streaming one event per line
       static/       Page, styles and JavaScript modules (no build step)
+        js/battlefield/  Board themes and drawing, see docs/battlefields.md
 ```
 
 Where to extend:

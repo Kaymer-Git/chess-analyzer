@@ -1,6 +1,9 @@
 // Connects the three steps on the page: username, list of games, review of one game.
 // The address says which review is open, so refreshing and the back button work.
 import { fetchGames, fetchReview, streamAnalysis } from "./api.js";
+import { Battlefield } from "./battlefield/battlefield.js";
+import { loadLoadout, saveLoadout } from "./battlefield/loadout.js";
+import { BattlefieldSelector } from "./battlefield/selector.js";
 import { renderGames, sideOf } from "./games.js";
 import { parseReviewLink, reviewLink } from "./links.js";
 import { ReviewView } from "./review-view.js";
@@ -13,7 +16,12 @@ let username = localStorage.getItem(STORAGE_KEY);
 let page = null; // the listed games, once loaded: { games, next_limit }
 let listRequest = new AbortController();
 let reviewRequest = new AbortController();
-const review = new ReviewView();
+const battlefield = new Battlefield({ container: $("battlefield"), board: $("board") }, loadLoadout());
+const battlefieldSelector = new BattlefieldSelector((loadout) => {
+  battlefield.use(loadout);
+  saveLoadout(loadout);
+});
+const review = new ReviewView(battlefield);
 
 function show(step) {
   for (const id of ["connect", "games", "review"]) $(id).hidden = id !== step;
@@ -158,10 +166,12 @@ $("connect-form").addEventListener("submit", (event) => {
   connect();
 });
 $("disconnect").addEventListener("click", disconnect);
+$("choose-battlefield").addEventListener("click", () =>
+  battlefieldSelector.show(battlefield.loadout, battlefield.scene));
 $("refresh").addEventListener("click", () => loadGames());
 $("more").addEventListener("click", () => loadGames(page.next_limit));
 document.addEventListener("keydown", (event) => {
-  if (!$("review").hidden) review.handleKey(event);
+  if (!$("review").hidden && !$("battlefield-dialog").open) review.handleKey(event);
 });
 window.addEventListener("hashchange", route);
 

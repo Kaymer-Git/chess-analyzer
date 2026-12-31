@@ -1,5 +1,5 @@
 // One game on the board: position, evaluation bar, graph, move list and totals.
-import { renderBoard } from "./board.js";
+import { createScene } from "./battlefield/scene.js";
 import { EvaluationGraph } from "./graph.js";
 import { MoveList, renderSummary, renderVerdict } from "./review.js";
 import { formatScore, isBest, isSpecial, shareAfter, shareBefore } from "./score.js";
@@ -8,7 +8,8 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const $ = (id) => document.getElementById(id);
 
 export class ReviewView {
-  constructor() {
+  constructor(battlefield) {
+    this.battlefield = battlefield;
     const goTo = (index) => this.goTo(index);
     this.graph = new EvaluationGraph($("graph"), goTo);
     this.moveList = new MoveList($("moves"), goTo);
@@ -105,7 +106,7 @@ export class ReviewView {
 
   draw({ celebrate = false } = {}) {
     const { flipped, move } = this;
-    renderBoard($("board"), {
+    this.battlefield.draw(createScene({
       fen: move ? move.fen_after : this.initialFen,
       flipped,
       lastMove: move?.played.uci,
@@ -113,7 +114,7 @@ export class ReviewView {
       celebrate: celebrate && move && isSpecial(move),
       // Pointing at another move would spoil the praise.
       arrow: move && !isBest(move) && !isSpecial(move) ? move.best.uci : null,
-    });
+    }));
     $("board").setAttribute("aria-label", move ? `Position after ${move.played.san}` : "Starting position");
     renderVerdict($("verdict"), move);
     this.drawStatus();

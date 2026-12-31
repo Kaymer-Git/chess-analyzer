@@ -6,6 +6,7 @@
   <title>Chess Analyzer</title>
   <link rel="icon" href="/pieces/wN.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/battlefield.css">
   <script type="module" src="/js/app.js"></script>
 </head>
 <body>
@@ -41,18 +42,21 @@
 
     <div class="review" id="review" hidden>
       <section class="stage" aria-label="Board">
-        <p class="player" id="player-top"></p>
-        <div class="board-row">
-          <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
-          <div class="board" id="board" role="img"></div>
+        <div class="battlefield" id="battlefield">
+          <p class="player" id="player-top"></p>
+          <div class="board-row">
+            <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
+            <div class="board" id="board" role="img"></div>
+          </div>
+          <p class="player" id="player-bottom"></p>
         </div>
-        <p class="player" id="player-bottom"></p>
         <nav class="controls" aria-label="Moves">
           <button id="first" title="Start (Home)" aria-label="Start">⏮</button>
           <button id="previous" title="Previous (←)" aria-label="Previous move">◀</button>
           <button id="next" title="Next (→)" aria-label="Next move">▶</button>
           <button id="last" title="End (End)" aria-label="Last move">⏭</button>
           <button id="flip" title="Flip board (F)">Flip</button>
+          <button id="choose-battlefield" aria-haspopup="dialog">Battlefield</button>
         </nav>
       </section>
       <section class="panel" aria-label="Review">
@@ -67,5 +71,24 @@
       </section>
     </div>
   </main>
+
+  <dialog class="battlefield-dialog" id="battlefield-dialog" aria-labelledby="battlefield-title">
+    <div class="battlefield-menu">
+      <h2 id="battlefield-title">Choose your battlefield</h2>
+      <section class="battlefield-preview" aria-label="Preview">
+        <div class="battlefield" id="preview"><div class="board" id="preview-board" role="img" aria-label="Preview of the board"></div></div>
+        <p id="preview-caption" aria-live="polite"></p>
+        <label><input type="checkbox" id="battlefield-tilt"> Tilt the board</label>
+      </section>
+      <section class="battlefield-choices" aria-label="Choices">
+        <nav class="tabs" id="battlefield-tabs"></nav>
+        <div class="cards" id="battlefield-cards"></div>
+      </section>
+      <footer>
+        <button type="button" id="battlefield-cancel">Cancel</button>
+        <button type="button" class="primary" id="battlefield-apply">Apply</button>
+      </footer>
+    </div>
+  </dialog>
 </body>
 </html>
