@@ -48,6 +48,10 @@
             <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
             <div class="board" id="board" role="img"></div>
           </div>
+          <div class="cinematic-buttons">
+            <button id="replay" hidden>Replay</button>
+            <button id="skip" title="Skip (Esc)" hidden>Skip</button>
+          </div>
           <p class="player" id="player-bottom"></p>
         </div>
         <nav class="controls" aria-label="Moves">
@@ -57,6 +61,7 @@
           <button id="last" title="End (End)" aria-label="Last move">⏭</button>
           <button id="flip" title="Flip board (F)">Flip</button>
           <button id="choose-battlefield" aria-haspopup="dialog">Battlefield</button>
+          <button id="animation-settings" aria-haspopup="dialog">Animations</button>
         </nav>
       </section>
       <section class="panel" aria-label="Review">
@@ -78,7 +83,13 @@
       <section class="battlefield-preview" aria-label="Preview">
         <div class="battlefield" id="preview"><div class="board" id="preview-board" role="img" aria-label="Preview of the board"></div></div>
         <p id="preview-caption" aria-live="polite"></p>
-        <label><input type="checkbox" id="battlefield-tilt"> Tilt the board</label>
+        <fieldset class="views">
+          <legend>View</legend>
+          <label><input type="radio" name="battlefield-view" value="3d"> 3D</label>
+          <label><input type="radio" name="battlefield-view" value="tilted"> Tilted</label>
+          <label><input type="radio" name="battlefield-view" value="flat"> Flat</label>
+        </fieldset>
+        <p class="soft" id="no-3d" hidden>3D doesn't work in this browser, so the board is drawn flat.</p>
       </section>
       <section class="battlefield-choices" aria-label="Choices">
         <nav class="tabs" id="battlefield-tabs"></nav>
@@ -89,6 +100,22 @@
         <button type="button" class="primary" id="battlefield-apply">Apply</button>
       </footer>
     </div>
+  </dialog>
+
+  <dialog class="animation-dialog" id="animation-dialog" aria-labelledby="animation-title">
+    <h2 id="animation-title">Animations</h2>
+    <label><input type="checkbox" id="animation-enabled"> Play animations</label>
+    <label><input type="checkbox" id="animation-sound"> Sound effects</label>
+    <label><input type="checkbox" id="animation-camera"> Move the camera</label>
+    <label><input type="checkbox" id="animation-reducedMotion"> Reduced motion</label>
+    <label class="intensity" for="animation-intensity">Intensity <output id="animation-intensity-value"></output></label>
+    <input type="range" id="animation-intensity" min="40" max="160" step="10">
+    <p class="soft">Try them on the board. They play in the 3D view.</p>
+    <div class="previews">
+      <button type="button" id="preview-great">Great move</button>
+      <button type="button" id="preview-brilliant">Brilliant move</button>
+    </div>
+    <footer><button type="button" class="primary" id="animation-close">Done</button></footer>
   </dialog>
 </body>
 </html>

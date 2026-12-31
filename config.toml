@@ -27,6 +27,7 @@ win_curve = 0.00368208
 # or "centipawns" (raw evaluation loss, everywhere the same).
 method = "win_probability"
 # Minimum centipawn loss for each tag, used by the "centipawns" method.
+good = 20                         # anything less is excellent
 inaccuracy = 50
 mistake = 100
 blunder = 200
@@ -34,6 +35,7 @@ blunder = 200
 [win_probability]
 # Minimum loss of winning chances for each tag, in percentage points, used by
 # the "win_probability" method.
+good = 2                          # anything less is excellent
 inaccuracy = 5
 mistake = 10
 blunder = 15

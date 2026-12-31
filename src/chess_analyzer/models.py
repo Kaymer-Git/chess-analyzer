@@ -22,6 +22,7 @@ class Classification(StrEnum):
     BRILLIANT = "brilliant"  # a sound sacrifice
     GREAT = "great"  # the only good move
     BEST = "best"
+    EXCELLENT = "excellent"
     GOOD = "good"
     INACCURACY = "inaccuracy"
     MISTAKE = "mistake"

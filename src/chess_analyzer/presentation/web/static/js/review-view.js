@@ -78,7 +78,7 @@ export class ReviewView {
     this.index = Math.max(0, Math.min(this.moves.length, index));
     this.moveList.select(this.index);
     this.graph.select(this.index);
-    this.draw({ celebrate: true });
+    this.draw({ animate: true });
   }
 
   flip() {
@@ -104,19 +104,20 @@ export class ReviewView {
     return this.moves[this.index - 1]; // the one that led to this position
   }
 
-  draw({ celebrate = false } = {}) {
+  draw({ animate = false } = {}) {
     const { flipped, move } = this;
     this.battlefield.draw(createScene({
       fen: move ? move.fen_after : this.initialFen,
       flipped,
       lastMove: move?.played.uci,
       tag: move?.classification,
-      celebrate: celebrate && move && isSpecial(move),
+      animate,
       // Pointing at another move would spoil the praise.
       arrow: move && !isBest(move) && !isSpecial(move) ? move.best.uci : null,
     }));
     $("board").setAttribute("aria-label", move ? `Position after ${move.played.san}` : "Starting position");
     renderVerdict($("verdict"), move);
+    $("replay").hidden = !move || !isSpecial(move);
     this.drawStatus();
   }
 

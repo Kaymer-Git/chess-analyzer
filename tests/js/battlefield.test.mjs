@@ -68,10 +68,11 @@ test("every army has all pieces, and no two are the same", () => {
 
 test("the choice is remembered, and the parts are independent", () => {
   const storage = fakeStorage();
-  const mixed = { environment: "egypt", white: "rome", black: "japan", tilted: true };
+  const mixed = { environment: "egypt", white: "rome", black: "japan", view: "tilted" };
   saveLoadout(mixed, storage);
   assert.deepEqual(loadLoadout(storage), mixed);
-  const { environment, armies } = resolveTheme(mixed);
+  const { environment, armies, tilted } = resolveTheme(mixed);
+  assert.equal(tilted, true);
   assert.deepEqual([environment.id, armies.white.id, armies.black.id], ["egypt", "rome", "japan"]);
 });
 
@@ -85,6 +86,12 @@ test("a damaged or outdated choice falls back to the default", () => {
   saveLoadout(DEFAULT_LOADOUT, blocked);
 });
 
+test("choices saved before there was 3D still count", () => {
+  const saved = (tilted) => fakeStorage(JSON.stringify({ environment: "rome", white: "rome", black: "egypt", tilted }));
+  assert.deepEqual(loadLoadout(saved(true)), { environment: "rome", white: "rome", black: "egypt", view: "tilted" });
+  assert.equal(loadLoadout(saved(false)).view, "3d");
+});
+
 test("matching sets use the same army on both sides", () => {
   for (const { environment, white, black } of PRESETS) assert.ok(white === environment && black === environment);
 });
@@ -93,7 +100,7 @@ test("a scene describes the position without saying how it looks", () => {
   const scene = createScene({ fen: START, lastMove: "e7e8q", tag: "best", arrow: "g1f3" });
   assert.equal(Object.keys(scene.pieces).length, 32);
   assert.deepEqual(scene.pieces.e1, { side: "white", type: "K" });
-  assert.deepEqual(scene.lastMove, { from: "e7", to: "e8", tag: "best", celebrate: false });
+  assert.deepEqual(scene.lastMove, { from: "e7", to: "e8", tag: "best", animate: false });
   assert.deepEqual(scene.arrow, { from: "g1", to: "f3" });
 });
 
@@ -107,17 +114,43 @@ test("squares are listed as the player sees them", () => {
   }
 });
 
+const FLAT = { ...DEFAULT_LOADOUT, view: "flat" };
+function fakeRenderer(calls = []) {
+  return { calls, setTheme: (theme) => calls.push(theme.environment.id), draw: (scene) => calls.push(scene), render() {}, dispose: () => calls.push("disposed") };
+}
+
 test("changing the look keeps what is on the board, and works with any renderer", () => {
-  const calls = [];
-  const renderer = { setTheme: (theme) => calls.push(theme.environment.id), draw: (scene) => calls.push(scene) };
-  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, () => renderer);
-  const scene = createScene({ fen: START, lastMove: "e2e4", tag: "great", celebrate: true });
+  const renderer = fakeRenderer();
+  const { calls } = renderer;
+  const cinematics = { settings: () => ({ enabled: true }), play() {}, cancel() {} };
+  const battlefield = new Battlefield({}, FLAT, { renderers: { flat: () => renderer }, cinematics });
+  const scene = createScene({ fen: START, lastMove: "e2e4", animate: true });
   battlefield.draw(scene);
-  battlefield.use({ ...DEFAULT_LOADOUT, environment: "rome" });
+  battlefield.use({ ...FLAT, environment: "rome" });
   const [first, drawn, second, redrawn] = calls;
-  assert.deepEqual([first, second], ["classic", "rome"]);
+  assert.deepEqual([first, second], ["medieval", "rome"]);
   assert.equal(drawn, scene);
   assert.equal(redrawn.pieces, scene.pieces);
-  assert.equal(redrawn.lastMove.celebrate, false); // the animation doesn't play again
+  assert.equal(redrawn.lastMove.animate, false); // the animation doesn't play again
   assert.equal(battlefield.scene, scene);
+});
+
+test("without 3D the board is drawn flat, with everything on it", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const flat = fakeRenderer();
+  const renderers = { flat: () => flat, "3d": async () => { throw new Error("no WebGL"); } };
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { renderers });
+  battlefield.draw(createScene({ fen: START }));
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(battlefield.fallback, true);
+  assert.equal(Object.keys(flat.calls.at(-1).pieces).length, 32);
+});
+
+test("switching away while 3D is loading leaves only the last choice", async () => {
+  const [flat, solid] = [fakeRenderer(), fakeRenderer()];
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { renderers: { flat: () => flat, "3d": async () => solid } });
+  await battlefield.use(FLAT);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(battlefield.renderer, flat);
+  assert.deepEqual(solid.calls, ["disposed"]);
 });

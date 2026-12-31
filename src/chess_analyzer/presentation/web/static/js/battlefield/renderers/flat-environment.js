@@ -25,10 +25,14 @@ export function applyEnvironment(node, { id, board, marks, surroundings, lightin
     "--foreground": surroundings && picture(800, 60, surroundings.foreground, "xMidYMax"),
     ...(lighting && lightingValues(lighting)),
   };
-  for (const name of ALL_VALUES) node.style.removeProperty(name);
+  clearEnvironment(node);
   for (const [name, value] of Object.entries(values)) if (value) node.style.setProperty(name, value);
   node.classList.toggle("has-scenery", Boolean(surroundings));
   node.dataset.environment = id;
+}
+
+export function clearEnvironment(node) {
+  for (const name of ALL_VALUES) node.style.removeProperty(name);
 }
 
 const ALL_VALUES = [

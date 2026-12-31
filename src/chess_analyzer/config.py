@@ -62,6 +62,7 @@ class ClassificationConfig:
     inaccuracy: int = 50
     mistake: int = 100
     blunder: int = 200
+    good: int = 20  # anything less is excellent
 
     def __post_init__(self) -> None:
         try:
@@ -70,7 +71,7 @@ class ClassificationConfig:
             options = ", ".join(ClassificationMethod)
             raise ConfigError(f"classification.method must be one of: {options}") from None
         object.__setattr__(self, "method", method)  # TOML gives a plain string
-        for name in ("inaccuracy", "mistake", "blunder"):
+        for name in ("good", "inaccuracy", "mistake", "blunder"):
             _require_positive_int(f"classification.{name}", getattr(self, name))
         _require_increasing("classification", self)
 
@@ -82,9 +83,10 @@ class WinProbabilityConfig:
     inaccuracy: float = 5
     mistake: float = 10
     blunder: float = 15
+    good: float = 2  # anything less is excellent
 
     def __post_init__(self) -> None:
-        for name in ("inaccuracy", "mistake", "blunder"):
+        for name in ("good", "inaccuracy", "mistake", "blunder"):
             _require_positive_number(f"win_probability.{name}", getattr(self, name))
         _require_increasing("win_probability", self)
 

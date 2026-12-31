@@ -8,6 +8,7 @@ import { PRESETS } from "./loadout.js";
 import { applyEnvironment } from "./renderers/flat-environment.js";
 
 const $ = (id) => document.getElementById(id);
+const viewInputs = () => document.querySelectorAll("input[name=battlefield-view]");
 const TABS = [
   { id: "presets", label: "Matching sets", render: presetCards },
   { id: "environment", label: "Battlefield", render: environmentCards },
@@ -26,7 +27,7 @@ export class BattlefieldSelector {
       button.dataset.tab = tab.id;
       return button;
     }));
-    $("battlefield-tilt").addEventListener("change", (event) => this.change({ tilted: event.target.checked }));
+    for (const input of viewInputs()) input.addEventListener("change", () => this.change({ view: input.value }));
     $("battlefield-cancel").addEventListener("click", () => this.dialog.close());
     $("battlefield-apply").addEventListener("click", () => {
       this.onApply(this.draft);
@@ -40,9 +41,10 @@ export class BattlefieldSelector {
   /** Previews are of the position that is on the board. */
   show(loadout, scene) {
     this.draft = { ...loadout };
-    this.preview ??= new Battlefield({ container: $("preview"), board: $("preview-board") }, this.draft);
+    this.preview ??= new Battlefield({ container: $("preview"), board: $("preview-board") }, this.draft,
+      { onFallback: () => { $("no-3d").hidden = false; } });
     this.preview.draw(scene);
-    $("battlefield-tilt").checked = loadout.tilted;
+    for (const input of viewInputs()) input.checked = input.value === loadout.view;
     this.change({});
     this.open(this.tab);
     this.dialog.showModal();
@@ -66,7 +68,7 @@ export class BattlefieldSelector {
   }
 
   change(choice) {
-    Object.assign(this.draft, choice);
+    this.draft = { ...this.draft, ...choice };
     this.preview.use(this.draft);
     const { environment, white, black } = this.draft;
     const armies = white === black ? findArmy(white).name : `${findArmy(white).name} against ${findArmy(black).name}`;

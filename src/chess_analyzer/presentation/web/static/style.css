@@ -10,7 +10,7 @@
   --advantage-white: #f4f4f4;
   --advantage-black: #454545;
   --good: #0aac23;
-  --warning: #fbb315;
+  --warning: #ffd52e;
   --serious: #f18a59;
   --critical: #dc3c3d;
 }
@@ -92,8 +92,9 @@ progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }
 .blunder { --tag: var(--critical); }
 .best { --tag: var(--good); }
 .good { --tag: #8fae7b; }
-.great { --tag: #5b9bf0; }
-.brilliant { --tag: #1fc4b8; }
+.excellent { --tag: #6cc36f; }
+.great { --tag: #d29a1a; }
+.brilliant { --tag: #1e90ff; }
 .badge {
   display: inline-block; min-width: 20px; padding: 0 4px; border-radius: 10px; text-align: center;
   font-size: 11px; font-weight: 700; line-height: 18px; background: var(--tag); color: #0b0b0b;

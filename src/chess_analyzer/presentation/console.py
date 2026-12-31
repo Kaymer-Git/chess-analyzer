@@ -20,6 +20,7 @@ STYLES = {
     Classification.BRILLIANT: "bold cyan",
     Classification.GREAT: "bold blue",
     Classification.BEST: "green",
+    Classification.EXCELLENT: "green",
     Classification.GOOD: "",
     Classification.INACCURACY: "yellow",
     Classification.MISTAKE: "dark_orange",

@@ -124,7 +124,7 @@ class SpecialMoves:
 
     def classify(self, move: MoveAssessment) -> Classification:
         verdict = self._base.classify(move)
-        if verdict not in (Classification.BEST, Classification.GOOD):
+        if verdict not in (Classification.BEST, Classification.EXCELLENT, Classification.GOOD):
             return verdict
         if move.chances_otherwise is None:
             return verdict  # the only legal move is nobody's achievement
@@ -213,7 +213,6 @@ class MoveJudge:
             classification=self._classifier.classify(assessment),
         )
 
-
     def _chances_otherwise(self, move: EvaluatedMove, is_best: bool) -> float | None:
         score = move.alternative_score if is_best else move.score_before
         if score is None:
@@ -278,4 +277,6 @@ def _classify(
         return Classification.MISTAKE
     if loss >= thresholds.inaccuracy:
         return Classification.INACCURACY
-    return Classification.GOOD
+    if loss >= thresholds.good:
+        return Classification.GOOD
+    return Classification.EXCELLENT

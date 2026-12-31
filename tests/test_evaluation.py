@@ -76,6 +76,8 @@ def test_methods_disagree_once_the_game_is_decided():
 @pytest.mark.parametrize(
     ("loss", "expected"),
     [
+        (4, Classification.EXCELLENT),
+        (5, Classification.GOOD),
         (9, Classification.GOOD),
         (10, Classification.INACCURACY),
         (20, Classification.MISTAKE),
@@ -84,7 +86,7 @@ def test_methods_disagree_once_the_game_is_decided():
     ],
 )
 def test_centipawn_thresholds_are_configurable(loss, expected):
-    config = AppConfig(classification=ClassificationConfig("centipawns", 10, 20, 30))
+    config = AppConfig(classification=ClassificationConfig("centipawns", 10, 20, 30, good=5))
     assert judge(W, Score.cp(0), Score.cp(-loss), config).classification is expected
 
 
@@ -101,7 +103,8 @@ def test_move_accuracy_follows_the_lichess_curve():
 
 
 BLUNDER, MISTAKE = Classification.BLUNDER, Classification.MISTAKE
-INACCURACY, GOOD = Classification.INACCURACY, Classification.GOOD
+INACCURACY = Classification.INACCURACY
+EXCELLENT, GOOD = Classification.EXCELLENT, Classification.GOOD
 ALLOWED, MISSED = MateEvent.ALLOWED, MateEvent.MISSED
 
 
@@ -115,8 +118,8 @@ ALLOWED, MISSED = MateEvent.ALLOWED, MateEvent.MISSED
         (W, Score.mate(2, W), Score.mate(2, B), ALLOWED, BLUNDER),
         (W, Score.mate(2, W), Score.cp(650), MISSED, BLUNDER),
         (B, Score.mate(2, B), Score.cp(-1200), MISSED, INACCURACY),
-        (W, Score.mate(2, W), Score.mate(5, W), None, GOOD),  # slower, still winning
-        (W, Score.mate(5, B), Score.mate(2, B), None, GOOD),  # was lost already
+        (W, Score.mate(2, W), Score.mate(5, W), None, EXCELLENT),  # slower, still winning
+        (W, Score.mate(5, B), Score.mate(2, B), None, EXCELLENT),  # was lost already
     ],
 )
 def test_mate_penalties(method, side, before, after, event, expected):

@@ -55,8 +55,8 @@ def test_streams_analysis(client):
     start, first, second, done = events(response)
     assert (start["type"], start["total_moves"], start["headers"]["White"]) == ("start", 2, "A")
     assert first["move"]["played"] == {"san": "e4", "uci": "e2e4"}
-    assert (second["move"]["side"], second["move"]["classification"]) == ("black", "good")
-    assert done["players"]["black"]["counts"]["good"] == 1
+    assert (second["move"]["side"], second["move"]["classification"]) == ("black", "excellent")
+    assert done["players"]["black"]["counts"]["excellent"] == 1
 
 
 def test_bad_pgn_is_a_client_error(client):

@@ -1,9 +1,10 @@
-// What a player has chosen: a battlefield and an army for each side, by id.
+// What a player has chosen: a battlefield, an army for each side and a way to view them.
 import { findArmy } from "./armies/index.js";
 import { ENVIRONMENTS, findEnvironment } from "./environments/index.js";
 
 const STORAGE_KEY = "battlefield";
-export const DEFAULT_LOADOUT = { environment: "classic", white: "classic", black: "classic", tilted: false };
+export const VIEWS = ["3d", "tilted", "flat"];
+export const DEFAULT_LOADOUT = { environment: "medieval", white: "medieval", black: "medieval", view: "3d" };
 
 /** The consistent set for a battlefield: its own army on both sides. */
 export const matchingLoadout = ({ id, armies }) => ({ environment: id, white: armies[0], black: armies[0] });
@@ -11,17 +12,18 @@ export const PRESETS = ENVIRONMENTS.map(matchingLoadout);
 
 /** Look up the ids. Anything missing or no longer available becomes the default. */
 export function resolveTheme(loadout) {
-  const { environment, white, black, tilted } = cleanLoadout(loadout);
-  return { environment: findEnvironment(environment), armies: { white: findArmy(white), black: findArmy(black) }, tilted };
+  const { environment, white, black, view } = cleanLoadout(loadout);
+  return { environment: findEnvironment(environment), armies: { white: findArmy(white), black: findArmy(black) }, tilted: view === "tilted" };
 }
 
 export function cleanLoadout(loadout) {
-  const { environment, white, black, tilted } = loadout ?? {};
+  const { environment, white, black, view, tilted } = loadout ?? {};
   return {
     environment: findEnvironment(environment) ? environment : DEFAULT_LOADOUT.environment,
     white: findArmy(white) ? white : DEFAULT_LOADOUT.white,
     black: findArmy(black) ? black : DEFAULT_LOADOUT.black,
-    tilted: tilted === true,
+    // Earlier versions had no 3D and saved whether the board was tilted.
+    view: VIEWS.includes(view) ? view : tilted === true ? "tilted" : DEFAULT_LOADOUT.view,
   };
 }
 

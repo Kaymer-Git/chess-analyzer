@@ -30,10 +30,13 @@ Then open <http://127.0.0.1:8000>.
 2. Pick one of your recent games. Moves appear as they are analysed.
 3. Step through with the arrow keys, or click the graph or move list. `F` flips
    the board, and the green arrow shows the engine's choice when a different move
-   was played. The symbol on the board is the verdict on the move just made, and
-   great and brilliant moves are animated.
-4. **Battlefield**, below the board, changes the look: six historical and fantasy
-   battlefields, and an army for each side. Pick a matching set or mix them. The
+   was played. The symbol on the board is the verdict on the move just made.
+   Great and brilliant moves play a cinematic. Moving on, **Skip** or Esc ends it, and
+   **Replay** shows it again. **Animations** has the settings: sound, camera, intensity,
+   reduced motion, or none at all.
+4. The board is a 3D battlefield. Drag to look around it, and double-click to go back.
+   **Battlefield**, below the board, changes the look: six historical and fantasy
+   battlefields, an army for each side, and a flat view. Pick a matching set or mix them. The
    preview shows your current position, and nothing changes until you apply it. The
    choice is remembered in your browser.
 
@@ -73,7 +76,8 @@ about 1.5 when already nine pawns ahead.
 | Brilliant  | a sound sacrifice, see below | same            |
 | Great      | the only good move, see below | same           |
 | Best       | matches the engine move     | same             |
-| Good       | loss under 5 points         | loss under 50    |
+| Excellent  | loss under 2 points         | loss under 20    |
+| Good       | 2 to under 5                | 20 to 49         |
 | Inaccuracy | 5 to under 10               | 50 to 99         |
 | Mistake    | 10 to under 15              | 100 to 199       |
 | Blunder    | 15 or more                  | 200 or more      |
@@ -131,6 +135,8 @@ src/chess_analyzer/
       app.py        JSON API, streaming one event per line
       static/       Page, styles and JavaScript modules (no build step)
         js/battlefield/  Board themes and drawing, see docs/battlefields.md
+        js/cinematics/   Animations by verdict, see docs/cinematics.md
+        vendor/          three.js, for 3D
 ```
 
 Where to extend:

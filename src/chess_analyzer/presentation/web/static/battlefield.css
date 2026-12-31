@@ -105,6 +105,28 @@
 .battlefield-preview { grid-area: preview; overflow-y: auto; }
 .battlefield-preview p { margin: 10px 0 6px; font-weight: 600; }
 .battlefield-preview .has-scenery { padding: 62px 26px 40px; margin: 0; --horizon: 84px; }
+/* The canvas fills the board's place and shows the surroundings itself. */
+.three-d .board { display: block; border-radius: 8px; }
+.three-d canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.three-d canvas:active { cursor: grabbing; }
+.cinematic-buttons { position: absolute; z-index: 3; right: 10px; top: 40px; display: flex; gap: 6px; }
+.has-scenery .cinematic-buttons { top: 14px; right: 20px; }
+.cinematic-buttons button { padding: 4px 11px; color: #fff; background: rgb(15 12 10 / .72); border-color: rgb(255 255 255 / .3); }
+
+.views { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; border: 0; }
+.views legend { float: left; margin-right: 14px; padding: 0; font-weight: 600; }
+.animation-dialog {
+  width: min(360px, 100vw - 24px); padding: 20px; border: 0; border-radius: 12px;
+  color: var(--ink); background: var(--surface); box-shadow: 0 20px 60px rgb(0 0 0 / .5);
+}
+.animation-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.animation-dialog label { display: block; margin-top: 10px; }
+.animation-dialog label:has(:disabled) { opacity: .5; }
+.animation-dialog .intensity { display: flex; justify-content: space-between; margin-top: 16px; }
+.animation-dialog input[type="range"] { width: 100%; accent-color: var(--accent); }
+.animation-dialog .previews { display: flex; gap: 8px; }
+.animation-dialog footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+
 .battlefield-choices { grid-area: choices; display: flex; flex-direction: column; min-height: 0; gap: 12px; }
 .battlefield-menu footer { grid-area: footer; display: flex; justify-content: flex-end; gap: 8px; }
 
@@ -137,6 +159,7 @@
   .battlefield-preview .battlefield { width: min(100%, 25dvh); margin: auto; }
   .battlefield-preview { text-align: center; }
   .battlefield-preview p { margin: 6px 0 2px; }
+  .views { justify-content: center; }
   .tabs { flex-wrap: nowrap; overflow-x: auto; flex: none; }
   .tabs button { flex: none; padding: 6px 10px; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); }

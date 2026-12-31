@@ -5,14 +5,14 @@ const FILES = "abcdefgh";
 
 /**
  * Moves are UCI strings such as "g1f3".
- * `tag` is the verdict on the last move, and `celebrate` asks for its animation.
+ * `tag` is the verdict on the last move, and `animate` asks for its animation.
  * `targets` are squares to mark as possible destinations, such as ["e4"].
  */
-export function createScene({ fen, flipped = false, lastMove, tag, celebrate = false, arrow, targets = [] }) {
+export function createScene({ fen, flipped = false, lastMove, tag, animate = false, arrow, targets = [] }) {
   return {
     pieces: parsePieces(fen),
     flipped,
-    lastMove: lastMove ? { ...squaresOf(lastMove), tag, celebrate } : null,
+    lastMove: lastMove ? { ...squaresOf(lastMove), tag, animate } : null,
     arrow: arrow ? squaresOf(arrow) : null,
     targets,
   };

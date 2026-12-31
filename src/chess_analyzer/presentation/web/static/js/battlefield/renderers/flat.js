@@ -1,9 +1,10 @@
 // Draws the battlefield with HTML, CSS and SVG. Styles are in battlefield.css.
 import { el, svg } from "../../dom.js";
+import { SPECIAL } from "../../cinematics/sequences.js";
 import { badge } from "../../score.js";
 import { pieceImage } from "../armies/index.js";
 import { positionOf, squares } from "../scene.js";
-import { applyEnvironment } from "./flat-environment.js";
+import { applyEnvironment, clearEnvironment } from "./flat-environment.js";
 
 const SPARKS = 10;
 
@@ -40,7 +41,7 @@ export class FlatRenderer {
       if (targets.includes(name)) square.append(el("i", { className: piece ? "target capture" : "target" }));
       if (name === lastMove?.to && lastMove.tag) {
         square.append(badge(lastMove.tag));
-        if (lastMove.celebrate) addCelebration(square, lastMove, flipped);
+        if (lastMove.animate && SPECIAL.includes(lastMove.tag)) addCelebration(square, lastMove, flipped);
       }
       if (column === 0) square.append(el("small", { className: "rank" }, String(rank)));
       if (row === 7) square.append(el("small", { className: "file" }, file));
@@ -48,6 +49,14 @@ export class FlatRenderer {
     });
     this.board.replaceChildren(...nodes);
     if (arrow) this.board.append(drawArrow(arrow, flipped));
+  }
+
+  render() {} // drawing is immediate
+
+  dispose() {
+    this.board.replaceChildren();
+    this.container.classList.remove("tilted", "has-scenery");
+    clearEnvironment(this.container);
   }
 }
 
