@@ -31,7 +31,7 @@ Then open <http://127.0.0.1:8000>.
 3. Step through with the arrow keys, or click the graph or move list. `F` flips
    the board, and the green arrow shows the engine's choice when a different move
    was played. The symbol on the board is the verdict on the move just made.
-   In 3D, great and brilliant moves also play a cinematic. Moving on or Esc ends it.
+   In 3D the soldiers walk to their squares, and great and brilliant moves also play a cinematic. Moving on or Esc ends it.
 4. **2D** and **3D** below the board switch the view. Drag the 3D board to look around it,
    and double-click to go back. Zoom with the wheel, a pinch, `+` and `-`, or the buttons.
    It goes towards the pointer. Shift-drag, right-drag or two fingers move over the board.

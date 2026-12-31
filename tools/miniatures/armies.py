@@ -307,7 +307,7 @@ def panel(f, a, top, length, width, color, lace, rows=5):
             m = m.moved([0, y, 0.0035 * i]).moved(start, (-0.2, a, 0))
             w = np.zeros((len(m.v), len(BONES)))
             w[:, BONES.index("root")], w[:, BONES.index("cloth")] = 0.65, 0.35
-            f.parts.append(replace(m.by(f.body.matrix["spine05"]), w=w))
+            f.parts.append(replace(m.by(f.body.matrix["spine05"]), w=over_legs(m.v, w)))
 
 
 def japan_P():

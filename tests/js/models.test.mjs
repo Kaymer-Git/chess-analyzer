@@ -12,7 +12,10 @@ const { DIORAMAS } = await import(`${BATTLEFIELD}/environments/dioramas.js`);
 const { COLORS, PAINTS } = await import(`${BATTLEFIELD}/armies/miniatures.js`);
 
 /** Joints that Miniature.pose moves. */
-const JOINTS = ["base", "mount", "root", "spine", "head", "cloth", "armR", "foreR", "handR", "gripR", "armL", "foreL", "handL", "gripL", "neck", "tail", "legFL", "legFR", "kneeFL", "kneeFR"];
+const JOINTS = [
+  "base", "mount", "root", "spine", "head", "cloth", "armR", "foreR", "handR", "gripR", "armL", "foreL", "handL", "gripL", "neck", "tail",
+  ..."LR".split("").flatMap((side) => ["thigh", "shin", "foot", "legF", "kneeF", "hoofF", "legH", "kneeH", "hoofH"].map((joint) => joint + side)),
+];
 const MOST_TRIANGLES = { near: 45000, far: 14000 };
 
 function describe(path) {

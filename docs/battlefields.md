@@ -72,6 +72,7 @@ It aims for the look of a photographed miniature diorama.
 | `ground.js` | The board and the land, from scanned materials, and what is strewn over it |
 | `surfaces.js` | The one material that all models share |
 | `miniature.js` | A piece with joints that can be posed |
+| `gait.js` | Footsteps, and how legs bend to reach them |
 | `assets.js` | Loads models, textures and skies, each once |
 | `effects.js` | Building blocks for cinematics, see [cinematics.md](cinematics.md) |
 | `textures.js` | Small pictures for effects and signs |

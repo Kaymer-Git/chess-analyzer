@@ -4,8 +4,8 @@
 import { gestureFor } from "./gestures.js";
 import { SPECIAL } from "./rules.js";
 import { INTENSITIES } from "./settings.js";
+import { travelTime } from "./travel.js";
 
-const TRAVEL = 0.4; // seconds the piece takes to its square, before anything else
 const SILVER = "#e8f1ff";
 
 const SEQUENCES = {
@@ -64,9 +64,10 @@ export function sequenceFor(event, settings) {
   const wanted = !SPECIAL.includes(classification) || settings[classification];
   if (settings.reducedMotion) return wanted ? withoutMotion(event, settings) : [];
   const cues = wanted ? SEQUENCES[classification](event) : []; // the piece still moves
+  const travel = travelTime(event); // before anything else
   return [
-    cue("move", 0, TRAVEL),
-    ...cues.map((item) => ({ ...item, at: item.at + TRAVEL, options: scaled(item, INTENSITIES[settings.intensity]) })),
+    ...(travel ? [cue("move", 0, travel)] : []),
+    ...cues.map((item) => ({ ...item, at: item.at + travel, options: scaled(item, INTENSITIES[settings.intensity]) })),
   ].filter(({ effect }) => (effect !== "camera" || settings.camera) && (effect !== "sound" || settings.sound));
 }
 

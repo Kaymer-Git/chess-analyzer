@@ -33,7 +33,12 @@ Battlefield.draw ── event ── CinematicController ── cues ── effe
 | Mistake | Orange pulse and sparks |
 | Blunder | Red pulse and shockwaves |
 
-The piece's journey to its square comes first and takes 0.4 seconds more.
+The piece's way to its square comes first. How long it takes depends on the distance
+(`travel.js`): about 0.9 seconds for one square and 2.9 for seven.
+
+Soldiers walk. `gait.js` plans their footsteps, and a foot on the ground stays exactly where it
+is; `Miniature.stride` bends the legs to reach it. Knights trot, and jump if somebody stands
+in their way. Fortresses and the classic pieces have no legs, so they are moved.
 
 ## Adding to it
 

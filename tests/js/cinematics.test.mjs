@@ -6,6 +6,7 @@ const BASE = "../../src/chess_analyzer/presentation/web/static/js";
 const { CinematicController } = await import(`${BASE}/cinematics/controller.js`);
 const { sequenceFor } = await import(`${BASE}/cinematics/sequences.js`);
 const { canPlayCinematics, canPlaySpecial } = await import(`${BASE}/cinematics/rules.js`);
+const { travelTime } = await import(`${BASE}/cinematics/travel.js`);
 const { gestureFor } = await import(`${BASE}/cinematics/gestures.js`);
 const { cleanSettings, loadSettings, saveSettings } = await import(`${BASE}/cinematics/settings.js`);
 const { ARMIES } = await import(`${BASE}/battlefield/armies/index.js`);
@@ -58,8 +59,9 @@ test("every verdict has a sequence, made of effects that exist", () => {
 
 test("a brilliant move is longer and richer than a great one, and both than the rest", () => {
   const [great, brilliant, best] = ["great", "brilliant", "best"].map((verdict) => sequenceFor(move(verdict), ON));
-  assert.ok(length(great) >= 2 && length(great) <= 2.5);
-  assert.ok(length(brilliant) >= 4 && length(brilliant) <= 4.5);
+  const travel = travelTime(move("great"));
+  assert.ok(length(great) - travel >= 2 && length(great) - travel <= 2.1);
+  assert.ok(length(brilliant) - travel >= 4 && length(brilliant) - travel <= 4.1);
   for (const effect of ["dim", "shockwave", "allies"]) {
     assert.ok(effects(brilliant).has(effect) && !effects(great).has(effect));
   }
@@ -99,7 +101,7 @@ test("a cinematic runs to its end and leaves nothing behind", () => {
   const { controller, stage, running, changes, log, advance } = setUp();
   controller.play(move("great"), stage);
   assert.ok(controller.playing && running.size > 0);
-  for (let i = 0; i < 60; i++) advance(0.05);
+  for (let i = 0; i < 100; i++) advance(0.05);
   assert.equal(controller.playing, null);
   assert.equal(running.size, 0);
   assert.deepEqual(changes, ["great", null]);
@@ -148,7 +150,7 @@ test("a new cinematic replaces the one that is playing", () => {
   advance(1);
   controller.play(move("great"), stage);
   assert.deepEqual(changes, ["brilliant", null, "great"]);
-  for (let i = 0; i < 60; i++) advance(0.05);
+  for (let i = 0; i < 100; i++) advance(0.05);
   assert.equal(running.size, 0);
 });
 
@@ -162,7 +164,7 @@ test("a failing effect ends the cinematic, not the review", (t) => {
     return good;
   } }) };
   controller.play(move("great"), stage);
-  advance(1);
+  advance(travelTime(move("great")) + 0.1);
   assert.equal(controller.playing, null);
   assert.equal(running.size, 0);
   assert.deepEqual(changes, ["great", null]);

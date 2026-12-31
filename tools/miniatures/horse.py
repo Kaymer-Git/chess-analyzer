@@ -6,6 +6,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from scipy.spatial import cKDTree
 
 import sources
 from figure import BONES, step
@@ -14,8 +15,11 @@ from mesh import *
 SCALE = 0.47  # so that its back is as high as it should be for a person of height 1
 # In which of the 24 frames each leg stands under the body: (left or right, front or hind) -> frame
 STANDING = {(1, True): 7, (-1, True): 1, (1, False): 1, (-1, False): 24}
-JOINTS = {"mount": (0, 1.35, -1.05), "neck": (0, 1.62, 0.62), "legFL": (0.2, 1.2, 0.72), "legFR": (-0.2, 1.2, 0.72),
-          "kneeFL": (0.18, 0.72, 0.76), "kneeFR": (-0.18, 0.72, 0.8), "tail": (0, 1.75, -1.62)}
+JOINTS = {"mount": (0, 1.35, -1.05), "neck": (0, 1.62, 0.62), "tail": (0, 1.75, -1.62),
+          "legFL": (0.2, 1.2, 0.72), "kneeFL": (0.14, 0.68, 0.72), "hoofFL": (0.07, 0.22, 0.65),
+          "legFR": (-0.2, 1.2, 0.68), "kneeFR": (-0.17, 0.68, 0.67), "hoofFR": (-0.08, 0.22, 0.68),
+          "legHL": (0.2, 1.35, -1.05), "kneeHL": (0.17, 0.72, -1.74), "hoofHL": (0.08, 0.22, -1.81),
+          "legHR": (-0.2, 1.35, -1.05), "kneeHR": (-0.17, 0.72, -1.66), "hoofHR": (-0.09, 0.22, -1.65)}
 
 
 @cache
@@ -62,6 +66,7 @@ class Horse:
         self.figure = figure
         v, faces = standing()
         self.v = v
+        self.near, self.sides = cKDTree(v), _frames()[0][1:].mean(0)[:, 0] > 0
         mesh = Mesh(v, [faces], COAT, color)
         mesh = relax(mesh, 2, 0.4)
         self.tree = BVHTree.FromPolygons(mesh.v.tolist(), faces.tolist())
@@ -75,27 +80,33 @@ class Horse:
         self.mane(mane)
         self.tail(mane)
 
-    def weights(self, v):
+    def weights(self, v, cloth=False):
+        """What hangs over the horse follows its legs only a little, and has no knees."""
         w = np.zeros((len(v), len(BONES)))
         neck = step(v[:, 2] * 0.55 + v[:, 1] * 0.85, 1.72, 2.12)
-        legs = {}
-        for s, side in ((1, "L"), (-1, "R")):
-            here = (v[:, 0] * s > 0) * (v[:, 2] > 0.1) * (1 - step(v[:, 1], 1.0, 1.35))
-            legs["knee" + side] = here * (1 - step(v[:, 1], 0.6, 0.82))
-            legs["leg" + side] = here - legs["knee" + side]
-        hind = (v[:, 2] < -0.6) * (1 - step(v[:, 1], 0.95, 1.55))
-        tail = (v[:, 2] < -1.55) * step(-v[:, 2], 1.6, 1.75) * (1 - 0)
-        for side in "LR":
-            w[:, BONES.index("legF" + side)], w[:, BONES.index("kneeF" + side)] = legs["leg" + side], legs["knee" + side]
-        w[:, BONES.index("base")] = np.where(v[:, 2] < -0.6, hind * (1 - tail), 0)
-        w[:, BONES.index("tail")] = tail * (v[:, 1] > 0.2) * (np.abs(v[:, 0]) < 0.35) * (v[:, 2] < -1.6)
+        tail = (v[:, 2] < -1.6) * step(-v[:, 2], 1.6, 1.75) * (v[:, 1] > 1.35) * (np.abs(v[:, 0]) < 0.2) * (not cloth)
+        split = 0.3 if cloth else 0.05
+        left = step(v[:, 0], -split, split)
+        if not cloth:  # the lower legs nearly touch, so their sides are looked up
+            low = 1 - step(v[:, 1], 0.95, 1.15)
+            left = left * (1 - low) + self.sides[self.near.query(v)[1]] * low
+        fore = (v[:, 2] > 0.1) * (1 - step(v[:, 1], 1.0, 1.35))
+        hind = step(-v[:, 2], 0.5, 0.9) * (1 - step(v[:, 1], 0.95, 1.55))
+        for end, leg in (("F", fore), ("H", hind * (1 - tail))):
+            for side, share in (("L", left), ("R", 1 - left)):
+                part = leg * share * (0.4 if cloth else 1)
+                knee, hoof = (1 - step(v[:, 1], 0.58, 0.82)) * (not cloth), (1 - step(v[:, 1], 0.14, 0.3)) * (not cloth)
+                w[:, BONES.index(f"leg{end}{side}")] = part * (1 - knee)
+                w[:, BONES.index(f"knee{end}{side}")] = part * knee * (1 - hoof)
+                w[:, BONES.index(f"hoof{end}{side}")] = part * knee * hoof
+        w[:, BONES.index("tail")] = tail
         w[:, BONES.index("neck")] = np.where(v[:, 2] > 0, neck, 0)
         w[:, BONES.index("mount")] = np.clip(1 - w.sum(1), 0, 1)
         return w / w.sum(1, keepdims=True)
 
-    def add(self, mesh, bone=None):
+    def add(self, mesh, bone=None, cloth=False):
         for m in mesh if isinstance(mesh, list) else [mesh]:
-            w = None if bone else self.weights(m.v)
+            w = None if bone else self.weights(m.v, cloth)
             self.figure.parts.append(replace(m, v=m.v * SCALE, w=w, bone=bone))
 
     def top(self, z):
@@ -172,11 +183,16 @@ class Horse:
         v = np.concatenate([[ridge], [(ridge + v[0]) / 2 + (v[0] - ridge) * [0.18, 0, 0] + [0, 0.05, 0]], v])
         sheet = Mesh(v.reshape(-1, 3), [grid_faces(rows + 2, columns, wrap_columns=closed)[:, ::-1]], mat, color)
         sheet = relax(sheet, 2, 0.5)
-        self.add(thicken(sheet, 0.012))
+        for i, p in enumerate(sheet.v):  # nothing of the horse may show through
+            spot, normal, _, _ = self.tree.find_nearest(Vector(p))
+            inside = (Vector(p) - spot).dot(normal)
+            if inside < 0.03:
+                sheet.v[i] += np.array(normal) * (0.03 - inside)
+        self.add(thicken(sheet, 0.012), cloth=True)
         if trim is not None:
             row = np.repeat(np.arange(rows + 1), columns if closed else columns - 1)
             edge = compact(replace(sheet, v=sheet.v + normals(sheet) * 0.006, f=[sheet.f[0][row >= rows - 1]], color=trim))
-            self.add(edge)
+            self.add(edge, cloth=True)
         return sheet
 
     def saddle(self, color=HIDE, high=1.0):

@@ -3,6 +3,7 @@
 import * as THREE from "../../../../vendor/three.module.min.js";
 import { PAINTS } from "../../armies/miniatures.js";
 import { loadArmy, loadSurfaces } from "./assets.js";
+import { bend, sinkFor } from "./gait.js";
 import { prepareGeometry, surfaceMaterial } from "./surfaces.js";
 
 // Horses are hard to recognise from the front, so they stand at an angle.
@@ -13,7 +14,17 @@ export const REST = {
   "rightArm.x": -0.75, "rightArm.z": -0.25, "rightTilt.x": 0.12, "rightTilt.z": 0,
   "leftArm.x": -0.7, "leftArm.z": 0.2, "head.x": 0, "head.y": 0,
   "body.x": 0, "body.y": 0, "body.lift": 0, "mount.x": 0,
+  "chest.y": 0, "cloth.x": 0,
 };
+
+// Which joints make a leg, by the foot (0 right, 1 left) it steps with. Horses trot: the
+// fore leg of one side goes with the hind leg of the other.
+const LEGS = {
+  person: [["thighR", "shinR", "footR", 0], ["thighL", "shinL", "footL", 1]],
+  horse: [["legFR", "kneeFR", "hoofFR", 0], ["legHL", "kneeHL", "hoofHL", 0, "hind"], ["legFL", "kneeFL", "hoofFL", 1], ["legHR", "kneeHR", "hoofHR", 1, "hind"]],
+};
+const STEP_HEIGHT = 0.085;
+const HIND_FORWARD = 0.05; // a horse stands with its hind legs stretched back, and walks with them under it
 
 /** The models and paints of one army on one side. */
 export class Troop {
@@ -80,17 +91,17 @@ export class Miniature extends THREE.Group {
     const now = (name) => this.values[name] - REST[name];
     const then = (name) => this.late[name] - REST[name];
     const { root, spine, head, armR, foreR, handR, gripR, armL, foreL, gripL, handL, cloth, mount, neck, tail, legFL, legFR, kneeFL, kneeFR } = this.joints;
-    const riding = this.type === "N" && this.armyId !== "classic";
+    const { riding } = this;
     const lift = now("body.lift");
 
     // The back bends in the waist, and the feet stay where they are.
-    spine.rotation.set(now("body.x"), riding ? now("body.y") : 0, 0);
+    spine.rotation.set(now("body.x"), riding ? now("body.y") : now("chest.y"), 0);
     root.position.copy(this.places.root).y += riding ? 0 : lift;
     root.rotation.y = riding ? 0 : now("body.y");
     head.rotation.set(then("head.x") - now("body.x") * 0.4, then("head.y"), 0);
     // Skirts and capes lag behind and swing out in a turn.
     const turning = clamp(now("body.y") - then("body.y"), -0.5, 0.5);
-    cloth.rotation.set(-now("body.x") * 0.3 + (now("body.lift") - then("body.lift")) * 1.6, -turning * 0.8, 0);
+    cloth.rotation.set(-now("body.x") * 0.3 + (now("body.lift") - then("body.lift")) * 1.6 + now("cloth.x"), -turning * 0.8, 0);
     cloth.scale.set(1 + Math.abs(turning) * 0.22, 1, 1 + Math.abs(turning) * 0.22);
 
     for (const [arm, fore, hand, grip, side] of [[armR, foreR, handR, gripR, "right"], [armL, foreL, handL, gripL, "left"]]) {
@@ -107,17 +118,79 @@ export class Miniature extends THREE.Group {
     const rear = now("mount.x"); // negative when the horse rises
     const falling = then("mount.x");
     mount.rotation.x = rear;
-    // A rising horse sinks onto its hind legs, which stay on the ground, and brings its weight over them.
     mount.position.copy(this.places.mount);
-    mount.position.y += riding ? lift + rear * 0.05 : 0;
-    mount.position.z -= rear * 0.17;
+    mount.position.y += riding ? lift : 0;
     neck.rotation.x = -rear * 0.3;
     for (const [leg, knee, early] of [[legFL, kneeFL, 1], [legFR, kneeFR, 0.72]]) {
       leg.rotation.x = rear * 0.75 * early;
       knee.rotation.x = -falling * 2 * early;
     }
     tail.rotation.x = -falling * 0.7;
+    if (riding) {
+      // A rising horse brings its weight over its hind legs, which stay on the ground.
+      const [over, down] = [-rear * 0.17, rear * 0.05];
+      mount.position.z += over;
+      mount.position.y += down;
+      for (const leg of LEGS.horse) if (leg[4]) this.reach(leg, [0, -down, -over], -rear);
+    } else {
+      for (const leg of LEGS.person) this.reach(leg, [0, 0, 0]);
+    }
     if (riding) spine.rotation.x -= rear * 0.55; // the rider leans in
+  }
+
+  get walks() {
+    return this.type !== "R" && this.armyId !== "classic";
+  }
+
+  get riding() {
+    return this.type === "N" && this.armyId !== "classic";
+  }
+
+  /** From the hip to where the ankle is at rest: how long a leg is. */
+  get legLength() {
+    const [[, middle, end]] = this.riding ? LEGS.horse : LEGS.person;
+    return this.places[middle].length() + this.places[end].length();
+  }
+
+  /**
+   * Put the feet somewhere, after `pose`. Each of the two is { x, z, lift, phase }: how far it is from
+   * where it is at rest, seen from the piece, and where in its step.
+   */
+  stride(feet) {
+    const reach = Math.max(...feet.map(({ x, z, lift }) => Math.hypot(x, z) * (1 - lift)));
+    const down = sinkFor(this.legLength, reach) + (this.riding ? 0.004 : 0.008) * Math.min(1, reach * 12);
+    this.joints[this.riding ? "mount" : "root"].position.y -= down;
+    const going = Math.min(1, reach * 8);
+    for (const leg of this.riding ? LEGS.horse : LEGS.person) {
+      const { x, z, lift, phase } = feet[leg[3]];
+      const under = leg[4] ? HIND_FORWARD * going : 0;
+      this.reach(leg, [x, down + lift * STEP_HEIGHT, z + under]);
+      // Heel first at the end of a step, toes last at the start.
+      this.joints[leg[2]].rotation.x += lift * (1 - 2 * phase) * 0.8;
+    }
+  }
+
+  /** Bend a leg so that its foot moves by `offset`. `turned` is how far the body above is not upright. */
+  reach([upper, lower, foot, , hind], offset, turned = 0) {
+    const [a, b] = [this.places[lower].toArray(), this.places[foot].toArray()];
+    if (!offset.some((value) => Math.abs(value) > 1e-5)) {
+      for (const name of [upper, lower, foot]) this.joints[name].rotation.set(0, 0, 0);
+      this.joints[upper].rotation.x = turned;
+      return;
+    }
+    const { side, hip, knee } = bend(a, b, a.map((value, i) => value + b[i] + offset[i]), hind ? -1 : 1);
+    this.joints[upper].rotation.set(hip + turned, 0, side, "ZXY");
+    this.joints[lower].rotation.x = knee;
+    this.joints[foot].rotation.x = -hip - knee;
+  }
+
+  /** Legs in the air: `gather` from 0 to 1 pulls them in, `stretch` from -1, back, to 1, forward. */
+  leap(gather, stretch) {
+    for (const [upper, lower, foot, , hind] of LEGS.horse) {
+      this.joints[upper].rotation.set(hind ? 0.55 * gather - 0.3 * stretch : -0.75 * gather - 0.35 * stretch, 0, 0);
+      this.joints[lower].rotation.x = hind ? 0.5 * gather : 1.25 * gather;
+      this.joints[foot].rotation.x = 0.5 * gather;
+    }
   }
 
   /** Where the held thing ends, or the top of the piece, in world coordinates. */

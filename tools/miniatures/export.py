@@ -19,7 +19,6 @@ import numpy as np
 import armies
 import castles
 import classic
-from base import TOP, base
 from build import assemble, occlusion, reduce
 from figure import BONES, PARENTS, SKELETON
 from horse import JOINTS
@@ -28,10 +27,10 @@ from textures import OUT
 
 SIZES = {"P": 0.9, "N": 0.68, "B": 1.02, "R": 0.98, "Q": 1.04, "K": 1.14}
 NEAR, FAR = 35000, 9500
-GROUND = {"medieval": "grass", "rome": "dry", "japan": "grass", "china": "dry", "egypt": "sand", "fantasy": "rock"}
+FORWARD = 0.1  # a horse reaches further back than forward, so this keeps its hooves on the square
 
 
-def joints(figure, scale):
+def joints(figure, scale, shift):
     """Where each bone turns, in the app's units."""
     at = {}
     for bone in BONES:
@@ -47,39 +46,30 @@ def joints(figure, scale):
             p = figure.shift
         else:
             p = figure.body.at(SKELETON[bone]) + figure.shift
-        at[bone] = p * scale + [0, TOP, 0] if bone != "base" else p
+        at[bone] = p * scale + shift if bone != "base" else p
     return at
+
+
+def sole(figure):
+    """How low the feet reach. They end up on the board exactly."""
+    feet = [BONES.index(b) for b in BONES if b.startswith(("foot", "hoof"))]
+    low = [p.v[p.w[:, feet].sum(1) > 0.5, 1] for p in figure.parts if p.w is not None]
+    return min((y.min() for y in low if len(y)), default=0)
 
 
 def piece(army, type):
     figure = classic.piece(type) if army == "classic" else castles.CASTLES[army]() if type == "R" else armies.ARMIES[army][type]()
     scale = SIZES[type] if army != "classic" else 1
-    at = joints(figure, scale)
-    lift = 0 if army == "classic" else TOP
-    parts = [replace(p, v=p.v * scale + [0, lift, 0]) for p in figure.parts]
-    tip = max((p.v[:, 1].max() for p in figure.parts if p.bone == "gripR"), default=0) * scale + lift
+    shift = np.array([0, 0 if army == "classic" else -sole(figure) * scale, FORWARD if type == "N" and army != "classic" else 0])
+    at = joints(figure, scale, shift)
+    parts = [replace(p, v=p.v * scale + shift) for p in figure.parts]
+    tip = max((p.v[:, 1].max() for p in parts if p.bone == "gripR"), default=0)
     out = {}
     for name, budget, rays in ((type, NEAR, 36), (f"{type}_far", FAR, 28)):
-        fine = name == type
-        stand = [] if army == "classic" else base(GROUND[army], ord(type), feet(parts), fine)
-        stand = [replace(p if fine or p.sharp != 180 else thin(p), bone="base") for p in stand]
-        arrays = assemble([*reduce(parts, budget), *stand])
+        arrays = assemble(reduce(parts, budget))
         arrays["ao"] = occlusion(arrays, rays)
         out[name] = arrays
     return out, at, {"height": float(max(p.v[:, 1].max() for p in parts if p.bone not in ("gripR", "gripL"))), "tip": float(tip)}
-
-
-def thin(blades):
-    """Half as many blades, each of 5 points and 3 triangles, and wider."""
-    middle = blades.v.reshape(-1, 5, 3).mean(1, keepdims=True) * [1, 0, 1]
-    v = (blades.v.reshape(-1, 5, 3) - middle) * [1.4, 1, 1.4] + middle
-    count = len(v) // 2
-    return replace(blades, v=v[:count].reshape(-1, 3), f=[blades.f[0][: count * 3]])
-
-
-def feet(parts):
-    low = np.vstack([p.v[p.v[:, 1] < TOP + 0.03] for p in parts] or [np.zeros((0, 3))])
-    return [(x, z) for x, _, z in low[:: max(1, len(low) // 40)]]
 
 
 class Glb:

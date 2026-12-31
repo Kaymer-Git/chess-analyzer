@@ -19,12 +19,16 @@ SKELETON = {
     "armR": "upperarm01.R", "foreR": "lowerarm01.R", "handR": "wrist.R",
     "armL": "upperarm01.L", "foreL": "lowerarm01.L", "handL": "wrist.L",
     "gripR": None, "gripL": None, "cloth": "root",
-    # Only for riders; see horse.py. The base stays where it is, whatever stands on it does.
-    "base": None, "mount": None, "neck": None, "legFL": None, "legFR": None, "kneeFL": None, "kneeFR": None, "tail": None,
+    "thighL": "upperleg01.L", "shinL": "lowerleg01.L", "footL": "foot.L", "thighR": "upperleg01.R", "shinR": "lowerleg01.R", "footR": "foot.R",
+    # Only for riders; see horse.py. The base is where the piece stands.
+    "base": None, "mount": None, "neck": None, "tail": None,
+    **{f"{part}{end}{side}": None for end in "FH" for side in "LR" for part in ("leg", "knee", "hoof")},  # fore and hind legs
 }
 PARENTS = {"spine": "root", "head": "spine", "armR": "spine", "foreR": "armR", "handR": "foreR", "gripR": "handR",
            "armL": "spine", "foreL": "armL", "handL": "foreL", "gripL": "handL", "cloth": "root", "root": "mount",
-           "mount": "base", "neck": "mount", "legFL": "mount", "legFR": "mount", "kneeFL": "legFL", "kneeFR": "legFR", "tail": "mount"}
+           "mount": "base", "neck": "mount", "tail": "mount",
+           **{b + s: a + s for s in "LR" for a, b in (("thigh", "shin"), ("shin", "foot"))}, "thighL": "root", "thighR": "root",
+           **{f"{b}{end}{s}": f"{a}{end}{s}" if a != "mount" else a for end in "FH" for s in "LR" for a, b in (("mount", "leg"), ("leg", "knee"), ("knee", "hoof"))}}
 BONES = list(SKELETON)
 
 SHOULDER, ELBOW, WRIST = np.array([0.108, 0.801, 0.012]), np.array([0.203, 0.691, 0.011]), np.array([0.279, 0.619, 0.118])
@@ -43,9 +47,24 @@ def app_bone(name):
         return "hand" + side
     if base.startswith(("spine0", "clavicle", "shoulder", "breast", "neck01")):
         return "root" if base == "spine05" else "spine"
-    if base.startswith(("root", "pelvis", "upperleg", "lowerleg", "foot", "toe")):
+    for start, bone in (("upperleg", "thigh"), ("lowerleg", "shin"), ("foot", "foot"), ("toe", "foot")):
+        if base.startswith(start):
+            return bone + side
+    if base.startswith(("root", "pelvis")):
         return "root"
     return "head"
+
+
+def over_legs(v, w, most=0.75):
+    """Let what hangs from the hips be pushed by the thighs, so that they don't come through it."""
+    amount = most * step(0.56 - v[:, 1], 0, 0.14)
+    left = step(v[:, 0], -0.05, 0.05)
+    hips = w[:, [BONES.index("root"), BONES.index("cloth")]]
+    w = w.copy()
+    w[:, [BONES.index("root"), BONES.index("cloth")]] = hips * (1 - amount)[:, None]
+    w[:, BONES.index("thighL")] += hips.sum(1) * amount * left
+    w[:, BONES.index("thighR")] += hips.sum(1) * amount * (1 - left)
+    return w
 
 
 def along_arm(v):
@@ -89,6 +108,10 @@ class Figure:
         v = self.body.apply(mesh.v, mesh.w)
         w = mesh.w @ self.groups
         if sway:
+            for side in "LR":  # cloth has no knees
+                for below in ("shin", "foot"):
+                    w[:, BONES.index("thigh" + side)] += w[:, BONES.index(below + side)]
+                    w[:, BONES.index(below + side)] = 0
             amount = sway * step(WAIST - mesh.v[:, 1], 0, 0.45)
             w = w * (1 - amount[:, None])
             w[:, BONES.index("cloth")] += amount
@@ -184,7 +207,7 @@ class Figure:
         if hem < low:
             self.skirt(hem, mat, color, offset, flare, folds, count, detail, trim, thick, open_front, split)
 
-    def skirt(self, hem, mat=WOOL, color=MAIN, offset=0.008, flare=0.03, folds=0.012, count=9, detail=2, trim=None, thick=0.004, open_front=False, split=0.0, top=WAIST + 0.012, sway=0.6):
+    def skirt(self, hem, mat=WOOL, color=MAIN, offset=0.008, flare=0.03, folds=0.012, count=9, detail=2, trim=None, thick=0.004, open_front=False, split=0.0, top=WAIST + 0.012, sway=0.35):
         cloth = self.body.sheet("helper-skirt", mat=mat, color=color)
         # The skirt of the base mesh ends at 0.07, so longer ones are stretched.
         y = cloth.v[:, 1]
@@ -481,9 +504,11 @@ class Figure:
             w = _blend(strip.v[:, 1], y - length, y + 0.02, "cloth", "root")
             w[:, BONES.index("root")] += w[:, BONES.index("cloth")] * (1 - sway)
             w[:, BONES.index("cloth")] *= sway
-            self.parts.append(replace(strip.by(self.body.matrix["spine05"]), w=w[:n]))
+            self.parts.append(replace(strip.by(self.body.matrix["spine05"]), w=over_legs(strip.v, w[:n])))
             if end is not None:
-                self.attach(ball(width * 0.24, 8, mat=GOLD, color=end).moved(top + way * (flare * 0.8 + 0.003) + [0, -length * 0.86, 0], scale=[1, 1, 0.6]), "spine05")
+                stud = ball(width * 0.24, 8, mat=GOLD, color=end).moved(top + way * (flare * 0.8 + 0.003) + [0, -length * 0.86, 0], scale=[1, 1, 0.6])
+                low = np.argmin(strip.v[:, 1])
+                self.parts.append(replace(stud.by(self.body.matrix["spine05"]), w=np.tile(over_legs(strip.v, w[:n])[low], (len(stud.v), 1))))
 
     def collar(self, low=0.79, high=0.862, rings=4, colors=(GILT, ACCENT, MAIN), mat=GOLD, width=0.115):
         """A broad necklace lying on the chest and shoulders."""
