@@ -13,6 +13,7 @@ import { World } from "./world.js";
 
 const FINE_MODELS_WITHIN = 7.5; // squares from the camera
 const APERTURE = { near: 0.045, zoomed: 0.022, far: 0.09 }; // width of the lens opening: in cinematics, zoomed in, over the board
+const LOWEST = 0.3; // squares above the board for the camera
 const STILL_AFTER = 0.14; // seconds without a change
 // Frames that take longer lower the resolution. If one picture of a photograph takes longer than
 // `still`, there will be no photographs, because the page would respond too late.
@@ -24,7 +25,7 @@ export class ThreeRenderer {
   effects = EFFECTS;
   pieces = new Map(); // by square
   view = new View();
-  shot = null; // what a cinematic wants to look at
+  shot = null; // what a cinematic wants to look at: { on, near, elevation, distance, height, turn, follow }
 
   /** With `canZoom` the wheel, a pinch and `zoom` work; otherwise the board can only be turned. */
   constructor({ container, board, canZoom = false }) {
@@ -211,15 +212,21 @@ export class ThreeRenderer {
 
   placeCamera() {
     // Whoever moves the camera during a cinematic keeps control of it.
-    const { amount = 0, closeness = 0, orbit = 0, on } = (!this.steered && this.shot) || {};
-    const near = amount * closeness;
+    const shot = (!this.steered && this.shot) || { near: 0, turn: 0 };
+    const { near, on, follow = 0 } = shot;
     const { view } = this;
     const target = new THREE.Vector3(view.x, view.height, view.z);
-    if (on) target.lerp(this.pieces.get(on)?.position.clone().setY(0.95) ?? target, Math.min(1, near * 1.25));
-    const elevation = lerp(view.elevation, Math.min(view.elevation, 0.46), near);
-    const distance = lerp(view.distance, Math.min(view.distance, 3.6), near);
-    const angle = this.turn + orbit * amount;
+    const piece = near > 0 && this.pieces.get(on);
+    if (piece) {
+      const aim = piece.position.clone().setY(shot.height);
+      if (follow) aim.lerp(piece.tip(), follow);
+      target.lerp(aim, Math.min(1, near * 1.25));
+    }
+    const elevation = lerp(view.elevation, shot.elevation ?? 0, near);
+    const distance = lerp(view.distance, shot.distance ?? 0, near);
+    const angle = this.turn + shot.turn;
     this.camera.position.set(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation)).multiplyScalar(distance).add(target);
+    this.camera.position.y = Math.max(this.camera.position.y, LOWEST);
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld();
     for (const piece of this.pieces.values()) piece.showDetail(piece.position.distanceTo(this.camera.position) < FINE_MODELS_WITHIN);

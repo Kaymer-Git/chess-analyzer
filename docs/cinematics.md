@@ -8,7 +8,7 @@ verdict (Python: evaluation.py)
    │
 Battlefield.draw ── event ── CinematicController ── cues ── effects of the renderer
                                    │                        and sound.js
-                             sequences.js, gestures.js, settings.js
+                             sequences.js, registry.js, settings.js
 ```
 
 - The verdict comes from the analysis. Nothing here decides whether a move is great or
@@ -18,14 +18,28 @@ Battlefield.draw ── event ── CinematicController ── cues ── effe
   disable its controls.
 - `controller.js` plays one cinematic at a time. It cancels it when another move is shown,
   and every effect puts back what it changed, whenever it ends.
-- `sequences.js` says what plays when, per verdict.
-- `gestures.js` says how soldiers move: an opening for each army, and a climax for each type.
-- The effects are in `battlefield/renderers/three/effects.js`.
+- `registry.js` picks the cinematic of a great or brilliant move: by type of piece, verdict,
+  army, and whether the board is in 3D. `pieces/*.js` hold them, two for each piece.
+- `manners.js` says how each army opens, salutes, raises and points its weapons. The pieces'
+  movements are written with it, so a Roman spear is not raised like a katana.
+- `sequences.js` turns it into cues and applies the player's settings. It also has the short
+  effects of the other verdicts.
+- `sound.js` plays the scores with the synthesised instruments of `instruments.js`.
+- The effects are in `battlefield/renderers/three/`: `acting.js` (what pieces do),
+  `lights.js`, `sparks.js` (particles and ribbons) and `shots.js` (the camera).
+
+| Piece | Great | Brilliant |
+|-------|-------|-----------|
+| King | 3.5 s, raises his weapon to horns; slow approach | 6.3 s, points along the line, his men salute; low angle, light crosses the board |
+| Queen | 3 s, a flourish that leaves a line of light; the camera follows it | 5.6 s, gathers the battlefield and lets go; once around her, a burst of light |
+| Rook | 3.3 s, fires are lit behind windows and gates; stone | 6 s, light climbs between the stones, two shockwaves; crane shot, rumble |
+| Bishop | 3.4 s, sparks gather at the staff; chimes | 6.2 s, a bow, then the staff goes up, light spirals; slow half circle, a great bell |
+| Knight | 3.5 s, the horse steps forward, the rider raises his weapon; from the side | 6.6 s, the horse rears and lands with a shockwave; from the ground |
+| Pawn | 2.4 s, shield and spear; short zoom | 5.2 s, steps out, raises his weapon three times, his comrades with him; fanfare |
 
 | Verdict | What plays |
 |---------|------------|
-| Brilliant | 4 seconds: light dims, blue glow and swirl, close-up, heroic gesture, shockwave, allies cheer |
-| Great | 2 seconds: golden glow and sparks, short zoom, gesture |
+| Brilliant, great | The piece's own cinematic, as above |
 | Best | Green light on the square |
 | Excellent | Soft green sparks |
 | Good | Nothing extra |
@@ -42,13 +56,16 @@ in their way. Fortresses and the classic pieces have no legs, so they are moved.
 
 ## Adding to it
 
-- **Another sequence, or a change to one:** edit `SEQUENCES`. A cue is an effect, a start, a
-  length in seconds, and options.
-- **Another gesture:** add poses to `OPENINGS` or `CLIMAX`. The joints are listed as `REST`
-  in `miniature.js`.
-- **Another effect:** add a function to `effects.js` that returns `update(progress, seconds)`
-  and `dispose()`. `dispose` may be called at any time and has to undo everything.
-- **Another sound:** add it to `SOUNDS`. Sounds are synthesised, so there are no files.
-  A recording can be played in the same place.
+- **Change a piece's cinematic:** edit its file in `pieces/`. What the parts mean is listed at
+  the top of `registry.js`. Times are in seconds, and `duration` is free: the tests only check
+  that everything fits into it and that the camera and the light return to where they were.
+- **Another army:** add its manner to `ARMIES` and what it holds to `HOLDS` in `manners.js`. The joints
+  are listed as `REST` in `miniature.js`.
+- **Another effect:** add a function to one of the effect files that returns
+  `update(progress, seconds)` and `dispose()`. `dispose` may be called at any time and has to
+  undo everything.
+- **Another instrument:** add it to `INSTRUMENTS`. A recording can be played in the same place.
 
-`strength`, `amount`, `closeness` and `count` in a cue follow the intensity setting.
+The camera goes round or over pieces that would block a close-up (`clearView` in `shots.js`).
+
+`strength`, `count`, the camera's `near` and the light follow the intensity setting.

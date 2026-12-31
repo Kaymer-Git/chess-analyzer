@@ -105,8 +105,8 @@
           <p class="note" id="animation-2d-note" role="status" hidden>3D animations are only available in 3D Battlefield Mode.</p>
           <div class="options">
             <label class="option"><span>Animations<small>Everything below</small></span><input type="checkbox" id="animation-enabled"></label>
-            <label class="option"><span>Great moves<small>Golden, heroic, about 2 seconds</small></span><input type="checkbox" id="animation-great"></label>
-            <label class="option"><span>Brilliant moves<small>Blue, cinematic, about 4 seconds</small></span><input type="checkbox" id="animation-brilliant"></label>
+            <label class="option"><span>Great moves<small>Golden, heroic, 2 to 4 seconds</small></span><input type="checkbox" id="animation-great"></label>
+            <label class="option"><span>Brilliant moves<small>Blue, legendary, 4 to 7 seconds</small></span><input type="checkbox" id="animation-brilliant"></label>
             <div class="option"><span id="intensity-label">Intensity</span>
               <div class="segmented" role="group" aria-labelledby="intensity-label">
                 <button type="button" id="intensity-low">Low</button>
@@ -125,6 +125,12 @@
           </div>
           <p class="soft" id="replay-note" hidden>Select a great or brilliant move to replay it.</p>
           <h3>Try them out</h3>
+          <label class="option"><span>Piece<small>Every piece has its own two animations</small></span>
+            <select id="preview-piece">
+              <option value="K">King</option><option value="Q">Queen</option><option value="R">Rook</option>
+              <option value="B">Bishop</option><option value="N">Knight</option><option value="P">Pawn</option>
+            </select>
+          </label>
           <div class="actions">
             <button type="button" id="preview-great">Great move</button>
             <button type="button" id="preview-brilliant">Brilliant move</button>

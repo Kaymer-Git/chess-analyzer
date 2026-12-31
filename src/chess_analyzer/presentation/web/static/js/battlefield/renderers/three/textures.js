@@ -34,17 +34,6 @@ export const waveTexture = once(() => {
   return toTexture(context);
 });
 
-/** Light that fades towards the top. */
-export const beamTexture = once(() => {
-  const context = canvas(4, 128);
-  const gradient = context.createLinearGradient(0, 0, 0, 128);
-  gradient.addColorStop(0, "rgb(255 255 255 / 0)");
-  gradient.addColorStop(1, "rgb(255 255 255 / .9)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 4, 128);
-  return toTexture(context);
-});
-
 /** The verdict's symbol on a disc, as in the move list. */
 export function badgeTexture(symbol, color, ink) {
   const context = canvas(128, 128);

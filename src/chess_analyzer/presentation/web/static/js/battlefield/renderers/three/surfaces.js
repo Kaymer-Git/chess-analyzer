@@ -14,7 +14,8 @@ const LAYERS = [
   { name: "hair", size: 0.16, relief: 0.9, metal: 0, fuzz: 0.2 }, { name: "coat", size: 0.3, relief: 0.5, metal: 0, fuzz: 0.12 },
   { name: "stone", size: 0.5, relief: 0.9, metal: 0 }, { name: "soil", size: 0.42, relief: 1.1, metal: 0 },
 ];
-const GLOW = COLORS.indexOf("glow");
+const [GLOW, DARK, LINE] = ["glow", "dark", "line"].map((name) => COLORS.indexOf(name));
+const STONE = LAYERS.findIndex(({ name }) => name === "stone");
 
 const VERTEX = /* glsl */ `
 attribute vec4 surface;
@@ -48,6 +49,8 @@ const FRAGMENT = /* glsl */ `
 uniform highp sampler2DArray uColor, uDetail;
 uniform vec3 uPaint[${COLORS.length}];
 uniform vec4 uLayers[${LAYERS.length}];
+uniform vec3 uInside, uVeins;
+uniform float uFront;
 flat varying vec2 vKind;
 varying vec2 vWear;
 varying vec3 vRest, vRestNormal, vAcross, vUpward;
@@ -109,7 +112,11 @@ export function surfaceMaterial(textures, paints, { size = 1 } = {}) {
   });
 }
 
-function withSurfaces(material, uniforms) {
+function withSurfaces(material, shared) {
+  // Every copy shines on its own.
+  const lights = { uInside: { value: new THREE.Color(0) }, uVeins: { value: new THREE.Color(0) }, uFront: { value: 0 } };
+  const uniforms = { ...shared, ...lights };
+  material.userData.lights = lights;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = `uniform float uSize;\n${VERTEX}${shader.vertexShader}`.replace("#include <project_vertex>", `${VERTEX_MAIN}\n#include <project_vertex>`);
@@ -122,12 +129,17 @@ function withSurfaces(material, uniforms) {
       .replace("#include <emissivemap_fragment>", `
 // Light from behind catches the outline, so that the paint stays visible.
 float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
-totalEmissiveRadiance = totalEmissiveRadiance * (0.03 + rim * 1.7) + (paint == ${GLOW} ? uPaint[${GLOW}] * 1.5 : vec3(0.0));`)
+totalEmissiveRadiance = totalEmissiveRadiance * (0.03 + rim * 1.7) + (paint == ${GLOW} ? uPaint[${GLOW}] * 1.5 : vec3(0.0));
+// Fortresses: light behind the dark of windows and gates, and a front of it climbing between the stones.
+if (paint == ${DARK}) totalEmissiveRadiance += uInside;
+float front = exp(-pow((vRest.y - uFront) * 6.5, 2.0));
+float joint = paint == ${LINE} ? 1.0 : (kind == ${STONE} ? crease * 0.5 + grime * 0.35 : 0.06);
+totalEmissiveRadiance += uVeins * joint * (front + 0.12);`)
       .replace("#include <aomap_fragment>", FRAGMENT_SKY);
   };
   material.customProgramCacheKey = () => "surfaces";
   // three.js doesn't copy the changes to the shader.
-  material.clone = () => withSurfaces(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), uniforms);
+  material.clone = () => withSurfaces(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), shared);
   return material;
 }
 

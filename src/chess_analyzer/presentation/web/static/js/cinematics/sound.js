@@ -1,82 +1,59 @@
-// Sound effects, made on the spot with the Web Audio API, so there are no files to load.
+// Plays the score of a cinematic with the instruments of instruments.js. Everything is made
+// on the spot with the Web Audio API, so there are no files to load.
+import { INSTRUMENTS } from "./instruments.js";
 
+const VOLUME = 0.55;
+const HALL = { seconds: 2.4, level: 0.28 };
 let context;
 
-/** An effect for the controller. Stops with the cinematic. */
-export function sound(stage, event, { name }) {
+/** An effect for the controller: a score is [[time, instrument, options], ...]. Stops with the cinematic. */
+export function sound(stage, event, { score }) {
   context ??= new AudioContext();
   // Browsers keep pages silent until the first click or key press.
   if (context.state === "suspended") context.resume().catch(() => {});
-  const output = new GainNode(context, { gain: 0.32 });
-  output.connect(context.destination);
-  SOUNDS[name](output, context.currentTime + 0.02);
+  const { input, output } = concertHall(context, context.destination);
+  perform(input, score, context.currentTime + 0.03);
+  let finished = false;
   return {
-    update() {},
+    update(p) { finished = p >= 1; },
     dispose() {
-      output.gain.setTargetAtTime(0, context.currentTime, 0.12);
-      setTimeout(() => output.disconnect(), 900);
+      // At the end the last notes may ring out; a skipped cinematic is silent at once.
+      const fade = finished ? 0.5 : 0.06;
+      output.gain.setTargetAtTime(0, context.currentTime, fade);
+      setTimeout(() => output.disconnect(), fade * 6000);
     },
   };
 }
 
-const SOUNDS = {
-  /** Steel on steel, then a short fanfare. */
-  great(output, at) {
-    strike(output, at, 1);
-    [[0.12, 392], [0.24, 523.25], [0.38, 659.25], [0.38, 783.99]].forEach(([delay, pitch]) => horn(output, at + delay, pitch, delay > 0.3 ? 1.1 : 0.22, 0.5));
-  },
-  /** A rising shimmer, a deep impact with the shockwave, and a chord. */
-  brilliant(output, at) {
-    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((pitch, i) => bell(output, at + i * 0.13, pitch, 0.1));
-    whoosh(output, at + 0.6, 1.4);
-    strike(output, at + 0.85, 0.7);
-    boom(output, at + 2);
-    strike(output, at + 2, 1);
-    [261.63, 392, 523.25, 659.25, 783.99].forEach((pitch) => horn(output, at + 2, pitch, 1.7, 0.2));
-    [1568, 2093, 2637].forEach((pitch, i) => bell(output, at + 2.15 + i * 0.12, pitch, 0.07));
-  },
-};
-
-/** A note that starts quickly and fades out. */
-function note(output, at, { type = "sine", pitch, length, level, attack = 0.005, filter }) {
-  const tone = new OscillatorNode(context, { type, frequency: pitch });
-  const volume = new GainNode(context, { gain: 0 });
-  volume.gain.linearRampToValueAtTime(0, at);
-  volume.gain.linearRampToValueAtTime(level, at + attack);
-  volume.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  tone.connect(volume);
-  if (filter) volume.connect(new BiquadFilterNode(context, { type: "lowpass", frequency: filter })).connect(output);
-  else volume.connect(output);
-  tone.start(at);
-  tone.stop(at + length);
-  return tone;
+export function perform(input, score, start) {
+  for (const [at, instrument, options = {}] of score) INSTRUMENTS[instrument](input, start + at, options);
 }
 
-// Metal rings at frequencies that aren't multiples of each other.
-const strike = (output, at, level) => [1, 1.51, 2.13, 2.87, 3.76, 4.93].forEach((ratio, i) =>
-  note(output, at, { pitch: 1180 * ratio, length: 0.9 / (1 + i * 0.35), level: (level * 0.4) / (1 + i * 0.5) }));
-const bell = (output, at, pitch, level) => [1, 2.76].forEach((ratio) => note(output, at, { pitch: pitch * ratio, length: 1.1 / ratio, level: level / ratio }));
-const horn = (output, at, pitch, length, level) => [0.996, 1.004].forEach((detune) =>
-  note(output, at, { type: "sawtooth", pitch: pitch * detune, length, level: level / 2, attack: 0.04, filter: 1700 }));
+const echoes = new WeakMap();
 
-function boom(output, at) {
-  note(output, at, { pitch: 90, length: 1.5, level: 0.9 }).frequency.exponentialRampToValueAtTime(32, at + 1.1);
-  noise(output, at, 0.5, 0.4, [420, 90]);
+/** The room it is played in: some echo, and a limit for when much happens at once. */
+export function concertHall(audio, destination) {
+  const [input, wet, output] = [1, HALL.level, VOLUME].map((gain) => new GainNode(audio, { gain }));
+  if (!echoes.has(audio)) echoes.set(audio, echo(audio));
+  const room = new ConvolverNode(audio, { buffer: echoes.get(audio) });
+  const limit = new DynamicsCompressorNode(audio, { threshold: -14, knee: 10, ratio: 8, attack: 0.004, release: 0.2 });
+  input.connect(limit);
+  input.connect(room).connect(wet).connect(limit);
+  limit.connect(output).connect(destination);
+  return { input, output };
 }
-const whoosh = (output, at, length) => noise(output, at, length, 0.22, [250, 3200], length * 0.95);
 
-function noise(output, at, length, level, [from, to], attack = 0.005) {
-  const buffer = new AudioBuffer({ length: context.sampleRate * length, sampleRate: context.sampleRate });
-  const samples = buffer.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  const source = new AudioBufferSourceNode(context, { buffer });
-  const filter = new BiquadFilterNode(context, { type: "bandpass", Q: 0.8, frequency: from });
-  filter.frequency.setValueAtTime(from, at);
-  filter.frequency.exponentialRampToValueAtTime(to, at + length);
-  const volume = new GainNode(context, { gain: 0 });
-  volume.gain.linearRampToValueAtTime(0, at);
-  volume.gain.linearRampToValueAtTime(level, at + attack);
-  volume.gain.linearRampToValueAtTime(0, at + length);
-  source.connect(filter).connect(volume).connect(output);
-  source.start(at);
+function echo(audio) {
+  const length = Math.round(audio.sampleRate * HALL.seconds);
+  const buffer = new AudioBuffer({ length, numberOfChannels: 2, sampleRate: audio.sampleRate });
+  for (const channel of [0, 1]) {
+    const samples = buffer.getChannelData(channel);
+    let dull = 0; // high notes fade sooner
+    for (let i = 0; i < length; i++) {
+      const left = 1 - i / length;
+      dull += (Math.random() * 2 - 1 - dull) * (0.12 + 0.6 * left ** 2);
+      samples[i] = dull * left ** 3;
+    }
+  }
+  return buffer;
 }

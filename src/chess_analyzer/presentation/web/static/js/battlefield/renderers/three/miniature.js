@@ -15,6 +15,7 @@ export const REST = {
   "leftArm.x": -0.7, "leftArm.z": 0.2, "head.x": 0, "head.y": 0,
   "body.x": 0, "body.y": 0, "body.lift": 0, "mount.x": 0,
   "chest.y": 0, "cloth.x": 0,
+  step: 0, // forward, as a part of the way: see the `gesture` effect
 };
 
 // Which joints make a leg, by the foot (0 right, 1 left) it steps with. Horses trot: the
@@ -204,8 +205,28 @@ export class Miniature extends THREE.Group {
     return grip.localToWorld(target.set(0, this.top - made, 0));
   }
 
-  setMaterial(material) {
-    this.close.material = this.distant.material = material;
+  get holdsSomething() {
+    return this.top > 0.1;
+  }
+
+  /** Where the right hand is, in world coordinates. */
+  grip(target = new THREE.Vector3()) {
+    return this.joints.gripR.getWorldPosition(target);
+  }
+
+  /** A material of its own, for effects that make it shine. Every call needs an `unlight` in the end. */
+  light() {
+    this.lit ??= { material: this.material.clone(), users: 0 };
+    this.lit.users++;
+    this.close.material = this.distant.material = this.lit.material;
+    return this.lit.material;
+  }
+
+  unlight() {
+    if (!this.lit || --this.lit.users) return;
+    this.close.material = this.distant.material = this.material;
+    this.lit.material.dispose();
+    this.lit = null;
   }
 
   dispose() {

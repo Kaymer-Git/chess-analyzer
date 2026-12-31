@@ -75,11 +75,19 @@ export class Battlefield {
     if (this.scene?.lastMove) this.play(this.scene.lastMove);
   }
 
-  /** Show a verdict's cinematic on the last piece moved, or on White's king. */
-  preview(tag) {
+  /** The types of piece on the board. */
+  get types() {
+    return new Set(Object.values(this.scene?.pieces ?? {}).map(({ type }) => type));
+  }
+
+  /** Show a verdict's cinematic with a type of piece: the one just moved, or else one nearest to the middle. */
+  preview(tag, type) {
     const { lastMove, pieces } = this.scene;
-    const king = Object.keys(pieces).find((square) => pieces[square].side === "white" && pieces[square].type === "K");
-    this.play({ from: null, to: king, ...lastMove, tag });
+    const fromMiddle = (square) => Math.hypot("abcdefgh".indexOf(square[0]) - 3.5, Number(square[1]) - 4.5);
+    const all = Object.keys(pieces).filter((square) => pieces[square].type === type);
+    const nearest = all.sort((a, b) => fromMiddle(a) - fromMiddle(b))[0];
+    const to = all.includes(lastMove?.to) ? lastMove.to : nearest;
+    if (to) this.play({ from: null, to, tag });
   }
 
   /** The controller decides whether it may play. */

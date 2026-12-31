@@ -75,7 +75,8 @@ button:disabled { opacity: .4; cursor: default; }
 .options { display: grid; gap: 2px; }
 .option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .option small { display: block; color: var(--ink-soft); font-size: 13px; }
-.option:has(:disabled) { opacity: .5; }
+.option:has(input:disabled, button:disabled, select:disabled) { opacity: .5; }
+.option select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, Canvas); color: inherit; }
 .option input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
 .option .segmented button { padding: 4px 11px; }
 .option .segmented button:disabled { opacity: 1; }

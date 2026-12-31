@@ -18,7 +18,7 @@ export class AnimationSettingsPanel {
     for (const level of Object.keys(INTENSITIES)) {
       $(`intensity-${level}`).addEventListener("click", () => settings.change({ intensity: level }));
     }
-    for (const verdict of SPECIAL) $(`preview-${verdict}`).addEventListener("click", () => this.play(() => battlefield.preview(verdict)));
+    for (const verdict of SPECIAL) $(`preview-${verdict}`).addEventListener("click", () => this.play(() => battlefield.preview(verdict, $("preview-piece").value)));
     $("replay").addEventListener("click", () => this.play(() => battlefield.replay()));
     $("skip").addEventListener("click", () => cinematics.cancel());
     settings.subscribe(() => this.update());
@@ -50,6 +50,10 @@ export class AnimationSettingsPanel {
     }
     $("animation-reduced-note").hidden = !settings.reducedMotion;
     for (const special of SPECIAL) $(`preview-${special}`).disabled = !canPlaySpecial(state, special);
+    const present = this.battlefield.types ?? new Set();
+    $("preview-piece").disabled = !playable;
+    for (const option of $("preview-piece").options) option.disabled = !present.has(option.value); // it may have been taken
+    if (present.size && !present.has($("preview-piece").value)) $("preview-piece").value = "K";
     $("replay").disabled = !canPlaySpecial(state, verdict);
     $("replay-note").hidden = !playable || SPECIAL.includes(verdict);
     $("skip").disabled = !this.cinematics.playing;

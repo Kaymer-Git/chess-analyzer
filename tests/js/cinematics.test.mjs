@@ -7,7 +7,10 @@ const { CinematicController } = await import(`${BASE}/cinematics/controller.js`)
 const { sequenceFor } = await import(`${BASE}/cinematics/sequences.js`);
 const { canPlayCinematics, canPlaySpecial } = await import(`${BASE}/cinematics/rules.js`);
 const { travelTime } = await import(`${BASE}/cinematics/travel.js`);
-const { gestureFor } = await import(`${BASE}/cinematics/gestures.js`);
+const { PIECES, cinematicFor, framesOf } = await import(`${BASE}/cinematics/registry.js`);
+const { INSTRUMENTS } = await import(`${BASE}/cinematics/instruments.js`);
+const { mannerOf } = await import(`${BASE}/cinematics/manners.js`);
+const { along } = await import(`${BASE}/tracks.js`);
 const { cleanSettings, loadSettings, saveSettings } = await import(`${BASE}/cinematics/settings.js`);
 const { ARMIES } = await import(`${BASE}/battlefield/armies/index.js`);
 const { TAGS } = await import(`${BASE}/score.js`);
@@ -57,39 +60,76 @@ test("every verdict has a sequence, made of effects that exist", () => {
   }
 });
 
-test("a brilliant move is longer and richer than a great one, and both than the rest", () => {
-  const [great, brilliant, best] = ["great", "brilliant", "best"].map((verdict) => sequenceFor(move(verdict), ON));
-  const travel = travelTime(move("great"));
-  assert.ok(length(great) - travel >= 2 && length(great) - travel <= 2.1);
-  assert.ok(length(brilliant) - travel >= 4 && length(brilliant) - travel <= 4.1);
-  for (const effect of ["dim", "shockwave", "allies"]) {
-    assert.ok(effects(brilliant).has(effect) && !effects(great).has(effect));
-  }
-  assert.ok(length(best) < length(great) && !effects(best).has("camera"));
+const VERDICTS = ["great", "brilliant"];
+const IN_3D = { is3D: true, settings: ON };
+const everyCinematic = () => ARMIES.flatMap(({ id: army }) => Object.keys(PIECES).flatMap((type) => VERDICTS.map((classification) => {
+  const event = { army, type, classification };
+  return { ...event, name: `${army} ${type} ${classification}`, cinematic: cinematicFor(event, IN_3D) };
+})));
+
+test("each piece has a great and a brilliant cinematic of its own", () => {
+  const all = Object.keys(PIECES).flatMap((type) => VERDICTS.map((classification) => cinematicFor({ type, classification, army: "medieval" }, IN_3D)));
+  assert.equal(all.length, 12);
+  for (const part of ["name", "camera", "lighting", "aura", "sound"]) assert.equal(new Set(all.map((cinematic) => JSON.stringify(cinematic[part]))).size, 12, part);
+  const movements = all.map(({ movement }) => JSON.stringify(movement)).filter((movement) => movement !== "null");
+  assert.equal(new Set(movements).size, 10); // fortresses can't gesture
 });
 
-test("every soldier of every army has its own gesture, and fortresses light up instead", () => {
-  for (const { id } of ARMIES) {
-    for (const verdict of ["great", "brilliant"]) {
-      for (const type of "PNBQK") {
-        const frames = gestureFor(id, type, verdict);
-        const times = frames.map(({ at }) => at);
-        assert.deepEqual(times, [...times].sort((a, b) => a - b));
-        assert.ok(times[0] > 0 && times.at(-1) < 1);
-        for (const { pose } of frames) for (const joint of Object.keys(pose)) assert.ok(joint in REST, joint);
-      }
-      assert.ok(id === "classic" || gestureFor(id, "R", verdict) === null);
-      assert.ok(effects(sequenceFor(move(verdict, { type: "R" }), ON)).has("beacon"));
+test("each cinematic is complete, and ends when its last effect does", () => {
+  for (const { name, type, army, classification, cinematic } of everyCinematic()) {
+    const { duration, camera, lighting, aura, particles, reactions = [], sign, sound } = cinematic;
+    const [least, most] = classification === "great" ? [2, 4] : [4, 7];
+    assert.ok(duration >= least && duration <= most, `${name} takes ${duration}`);
+    for (const track of [camera.map(({ at }) => at), lighting.dim.map(([at]) => at), lighting.lamp.map(([at]) => at)]) {
+      assert.deepEqual([track[0], track.at(-1)], [0, duration], name);
+      assert.deepEqual(track, [...track].sort((x, y) => x - y), name);
+    }
+    for (const { near = 0, turn = 0 } of [camera[0], camera.at(-1)]) assert.ok(near === 0 && turn % (Math.PI * 2) === 0, `${name} ends with the player's view`);
+    for (const track of [lighting.dim, lighting.lamp]) assert.deepEqual([track[0][1], track.at(-1)[1]], [0, 0], name);
+    const parts = [...aura, ...particles, ...reactions];
+    for (const [effect, at, length] of parts) assert.ok(EFFECTS[effect] && at >= 0 && at + length <= duration + 1e-9, `${name} ${effect}`);
+    assert.ok(aura.length && particles.length && sign.at < duration);
+    for (const [at, instrument] of sound) assert.ok(INSTRUMENTS[instrument] && at >= 0 && at < duration, `${name} ${instrument}`);
+    // The great moment is seen and heard together.
+    assert.ok(sound.some(([at]) => Math.abs(at - sign.at) < 0.25), name);
+    const frames = framesOf(cinematic, army, type);
+    if (type === "R" && army !== "classic") assert.equal(frames, null);
+    else {
+      const times = frames.map(({ at }) => at);
+      assert.deepEqual(times, [...times].sort((x, y) => x - y));
+      assert.ok(times[0] > 0 && times.at(-1) < 1);
+      for (const { pose } of frames) for (const [joint, value] of Object.entries(pose)) assert.ok(joint in REST && Number.isFinite(value), `${name} ${joint}`);
+      for (const value of Object.values(frames.at(-1).pose)) assert.ok(Math.abs(value) < 4, `${name} would unwind`);
     }
   }
-  const pawns = ARMIES.map(({ id }) => JSON.stringify(gestureFor(id, "P", "great")));
-  assert.equal(new Set(pawns).size, ARMIES.length);
+});
+
+test("armies perform the same cinematic in their own way", () => {
+  for (const type of "PNBQK") for (const verdict of VERDICTS) {
+    const looks = ARMIES.map(({ id }) => JSON.stringify(framesOf(cinematicFor({ type, classification: verdict, army: id }, IN_3D), id, type)));
+    assert.ok(new Set(looks).size === ARMIES.length, `${type} ${verdict}`);
+  }
+  const voices = ARMIES.map(({ id }) => mannerOf(id, "K").voice);
+  assert.equal(new Set(voices).size, ARMIES.length);
+});
+
+test("there is no cinematic in 2D or when switched off", () => {
+  const event = { type: "K", classification: "great", army: "rome" };
+  assert.equal(cinematicFor(event, { is3D: false, settings: ON }), null);
+  assert.equal(cinematicFor(event, { is3D: true, settings: { ...ON, great: false } }), null);
+  assert.equal(cinematicFor({ ...event, classification: "best" }, IN_3D), null);
+});
+
+test("tracks pass their keys, and never go beyond them", () => {
+  const keys = [[0, 0], [1, 0.8], [2, 1], [3, 0]];
+  for (const [at, value] of keys) assert.ok(Math.abs(along(keys, at) - value) < 1e-9);
+  for (let time = -1; time < 4; time += 0.01) assert.ok(along(keys, time) >= 0 && along(keys, time) <= 1);
 });
 
 test("settings switch parts off", () => {
   const event = move("brilliant");
   assert.deepEqual([...effects(sequenceFor(event, { ...ON, brilliant: false }))], ["move"]);
-  assert.ok(effects(sequenceFor(event, { ...ON, great: false })).has("shockwave"));
+  assert.ok(effects(sequenceFor(event, { ...ON, great: false })).has("lighting"));
   assert.ok(!effects(sequenceFor(event, { ...ON, sound: false })).has("sound"));
   assert.ok(!effects(sequenceFor(event, { ...ON, camera: false })).has("camera"));
   assert.deepEqual([...effects(sequenceFor(event, { ...ON, reducedMotion: true }))], ["pulse", "sound"]);
@@ -101,7 +141,7 @@ test("a cinematic runs to its end and leaves nothing behind", () => {
   const { controller, stage, running, changes, log, advance } = setUp();
   controller.play(move("great"), stage);
   assert.ok(controller.playing && running.size > 0);
-  for (let i = 0; i < 100; i++) advance(0.05);
+  for (let i = 0; i < 160; i++) advance(0.05);
   assert.equal(controller.playing, null);
   assert.equal(running.size, 0);
   assert.deepEqual(changes, ["great", null]);
@@ -150,7 +190,7 @@ test("a new cinematic replaces the one that is playing", () => {
   advance(1);
   controller.play(move("great"), stage);
   assert.deepEqual(changes, ["brilliant", null, "great"]);
-  for (let i = 0; i < 100; i++) advance(0.05);
+  for (let i = 0; i < 160; i++) advance(0.05);
   assert.equal(running.size, 0);
 });
 
@@ -164,7 +204,7 @@ test("a failing effect ends the cinematic, not the review", (t) => {
     return good;
   } }) };
   controller.play(move("great"), stage);
-  advance(travelTime(move("great")) + 0.1);
+  advance(travelTime(move("great")) + 1);
   assert.equal(controller.playing, null);
   assert.equal(running.size, 0);
   assert.deepEqual(changes, ["great", null]);
