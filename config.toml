@@ -46,6 +46,15 @@ enabled = true
 mistake_from = 700
 inaccuracy_from = 1000
 
+[special_moves]
+# Winning chances are in percent, from the side of whoever moved.
+great_gap = 15                    # great: every other move was this much worse
+brilliant_sacrifice = 2           # brilliant: points given up on purpose, where a
+                                  # pawn is 1, knight or bishop 3, rook 5, queen 9
+brilliant_max_loss = 2            # how far short of the engine's choice it may be
+brilliant_min_result = 45         # it must leave at least these winning chances
+brilliant_max_alternative = 95    # and not be needless: no other move won easily
+
 [chesscom]
 page_size = 20                    # games listed at first, and added by "Show more"
 max_games = 100                   # most to list

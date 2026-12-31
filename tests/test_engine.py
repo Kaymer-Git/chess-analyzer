@@ -27,6 +27,10 @@ def sample_positions():
     return positions
 
 
+def evaluate(pool, *boards):
+    return list(pool.evaluate(boards, [None] * len(boards)))
+
+
 @pytest.fixture(scope="module")
 def pool():
     try:
@@ -45,17 +49,29 @@ def pool():
     ],
 )
 def test_finds_mate_in_one(pool, fen, winner, best):
-    [result] = pool.evaluate([chess.Board(fen)])
+    [result] = evaluate(pool, chess.Board(fen))
     assert result.score == Score.mate(1, winner)
     assert result.best_move.san == best
 
 
+def test_compares_the_best_move_with_the_next_best(pool):
+    board = chess.Board("6k1/5ppp/8/8/8/8/8/R6K w - - 0 1")
+    mate, other = board.parse_san("Ra8#"), board.parse_san("Kg1")
+    found, not_found = pool.evaluate([board, board], [mate, other])
+    assert found.score == not_found.score == Score.mate(1, Side.WHITE)
+    assert found.alternative_score not in (None, found.score)
+    assert not_found.alternative_score is None  # nothing to praise, so not looked up
+
+    forced = chess.Board("k7/8/8/8/8/8/6q1/7K w - - 0 1")
+    [only] = pool.evaluate([forced], list(forced.legal_moves))
+    assert only.alternative_score is None
+
+
 def test_finished_games(pool):
-    checkmate, stalemate = pool.evaluate(
-        [
-            chess.Board("R5k1/5ppp/8/8/8/8/8/7K b - - 0 1"),
-            chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"),
-        ]
+    checkmate, stalemate = evaluate(
+        pool,
+        chess.Board("R5k1/5ppp/8/8/8/8/8/7K b - - 0 1"),
+        chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"),
     )
     assert (checkmate.score, checkmate.best_move) == (Score.mate(0, Side.WHITE), None)
     assert (stalemate.score, stalemate.best_move) == (Score.cp(0), None)
@@ -64,9 +80,9 @@ def test_finished_games(pool):
 def test_results_do_not_depend_on_workers_or_load(pool):
     positions = sample_positions()
     with EnginePool(config(workers=1)) as single:
-        expected = list(single.evaluate(positions))
+        expected = evaluate(single, *positions)
     with ThreadPoolExecutor(3) as threads:
-        for results in threads.map(lambda _: list(pool.evaluate(positions)), range(3)):
+        for results in threads.map(lambda _: evaluate(pool, *positions), range(3)):
             assert results == expected
 
 
@@ -74,7 +90,7 @@ def test_missing_engine_is_reported():
     with EnginePool(config(path="/nowhere/stockfish")) as broken:
         for _ in range(3):  # and a failure must not use up a worker
             with pytest.raises(EngineError, match="No executable engine"):
-                list(broken.evaluate([chess.Board()]))
+                evaluate(broken, chess.Board())
 
 
 def test_leaves_a_core_free(monkeypatch):
@@ -100,7 +116,7 @@ class FakeStockfish:
     def close(self):
         FakeStockfish.closed += 1
 
-    def evaluate(self, board):
+    def evaluate(self, board, played):
         FakeStockfish.started.append(board)
         assert FakeStockfish.gate.acquire(timeout=5)
         if FakeStockfish.crash:
@@ -128,13 +144,13 @@ def wait_until(condition):
 def test_stopping_early_cancels_the_rest(fake):
     with EnginePool(config(workers=1, run_length=2)) as pool:
         fake.gate.release(2)
-        results = pool.evaluate(list(range(10)))
+        results = pool.evaluate(list(range(10)), [None] * 10)
         next(results)
         results.close()
         fake.gate.release(10)
         wait_until(lambda: pool._busy == 0)
         searched = len(fake.started)
-        list(pool.evaluate(["next"]))
+        evaluate(pool, "next")
     assert searched <= 3  # at most the search that was already under way
     assert fake.started[-1] == "next"
 
@@ -144,8 +160,8 @@ def test_crashed_engine_is_replaced(fake):
     with EnginePool(config(workers=1)) as pool:
         fake.crash = True
         with pytest.raises(EngineError, match="crashed"):
-            list(pool.evaluate(["a"]))
+            evaluate(pool, "a")
         assert fake.closed == 1
         fake.crash = False
-        assert len(list(pool.evaluate(["b"]))) == 1
+        assert len(evaluate(pool, "b")) == 1
     assert fake.closed == 2

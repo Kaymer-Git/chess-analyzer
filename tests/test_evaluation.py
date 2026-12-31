@@ -1,3 +1,4 @@
+import chess
 import pytest
 
 from chess_analyzer.config import (
@@ -13,18 +14,19 @@ W, B = Side.WHITE, Side.BLACK
 CURVE = AppConfig().evaluation.win_curve
 
 
-def judge(side, before, after, config=AppConfig(), best="d2d4"):
+def judge(side, before, after, config=AppConfig(), best="d2d4", second=None, fen=None):
     move = EvaluatedMove(
         ply=1,
         move_number=1,
         side=side,
-        fen_before="",
+        fen_before=fen or chess.STARTING_FEN,
         fen_after="",
         played=MoveNotation("e4", "e2e4"),
         best=MoveNotation("?", best),
         best_line=(),
         score_before=before,
         score_after=after,
+        alternative_score=second,
     )
     return MoveJudge(create_classifier(config), config.evaluation).judge(move)
 
@@ -138,3 +140,44 @@ def test_mate_penalty_never_softens_a_verdict():
 def test_best_move_is_not_blamed_for_a_mate():
     move = judge(W, Score.cp(-900), Score.mate(5, B), best="e2e4")
     assert (move.mate_event, move.classification) == (None, Classification.BEST)
+
+
+# The knight is attacked, and e2e4 ignores that.
+HANGS_KNIGHT = "4k3/8/8/8/1p6/2N5/4P3/4K3 w - - 0 1"
+
+
+@pytest.mark.parametrize(
+    ("before", "second", "expected"),
+    [
+        (Score.cp(0), Score.cp(-300), Classification.GREAT),
+        (Score.cp(0), Score.cp(-50), Classification.BEST),
+        (Score.cp(0), Score.mate(3, B), Classification.GREAT),
+        (Score.mate(3, W), Score.cp(1200), Classification.BEST),  # won either way
+        (Score.cp(0), None, Classification.BEST),  # the only legal move
+    ],
+)
+def test_great_moves(before, second, expected):
+    assert judge(W, before, before, best="e2e4", second=second).classification is expected
+
+
+def test_great_moves_for_black():
+    fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"
+    move = judge(B, Score.cp(0), Score.cp(0), best="e2e4", second=Score.cp(300), fen=fen)
+    assert move.classification is Classification.GREAT
+
+
+@pytest.mark.parametrize(
+    ("after", "second", "best", "expected"),
+    [
+        (0, 0, "e2e4", Classification.BRILLIANT),
+        (-10, None, "e1d2", Classification.BRILLIANT),  # nearly the engine's choice
+        (-40, None, "e1d2", Classification.GOOD),
+        (-200, -250, "e2e4", Classification.BEST),  # still losing
+        (900, 850, "e2e4", Classification.BEST),  # needless: winning anyway
+    ],
+)
+def test_brilliant_moves(after, second, best, expected):
+    before = Score.cp(max(after, 0) if best != "e2e4" else after)
+    second = None if second is None else Score.cp(second)
+    move = judge(W, before, Score.cp(after), best=best, second=second, fen=HANGS_KNIGHT)
+    assert move.classification is expected

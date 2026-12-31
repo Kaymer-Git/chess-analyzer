@@ -33,6 +33,7 @@ def test_partial_config_keeps_other_defaults():
         {"evaluation": {"win_curve": 0}},
         {"mate_penalties": {"enabled": "yes"}},
         {"chesscom": {"page_size": 500}},
+        {"special_moves": {"great_gap": 0}},
         {"mate_penalties": {"mistake_from": 1000}},
     ],
 )

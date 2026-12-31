@@ -38,7 +38,7 @@ class GameAnalyzer:
             positions.append(board.copy())
 
         # Each position is searched once: "after" one move is "before" the next.
-        evaluations = self._evaluator.evaluate(positions)
+        evaluations = self._evaluator.evaluate(positions, [*game.moves, None])
         before = next(evaluations)
         for ply, (move, after) in enumerate(zip(game.moves, evaluations, strict=True), start=1):
             if before.best_move is None:
@@ -56,5 +56,6 @@ class GameAnalyzer:
                 best_line=before.best_line,
                 score_before=before.score,
                 score_after=after.score,
+                alternative_score=before.alternative_score,
             )
             before = after

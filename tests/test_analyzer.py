@@ -15,7 +15,7 @@ class ScriptedEvaluator:
         self._script = iter(script)
         self.calls = 0
 
-    def evaluate(self, boards):
+    def evaluate(self, boards, played):
         for board in boards:
             self.calls += 1
             centipawns, best = next(self._script)

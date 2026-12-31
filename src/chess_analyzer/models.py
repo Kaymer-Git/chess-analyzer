@@ -17,6 +17,10 @@ class Side(StrEnum):
 
 
 class Classification(StrEnum):
+    """From best to worst."""
+
+    BRILLIANT = "brilliant"  # a sound sacrifice
+    GREAT = "great"  # the only good move
     BEST = "best"
     GOOD = "good"
     INACCURACY = "inaccuracy"
@@ -70,6 +74,8 @@ class PositionEvaluation:
 
     score: Score
     best_line: tuple[MoveNotation, ...] = ()  # empty when the game is over
+    # With the best other move. None if there is none, or the played move wasn't the best.
+    alternative_score: Score | None = None
 
     @property
     def best_move(self) -> MoveNotation | None:
@@ -90,6 +96,8 @@ class EvaluatedMove:
     best_line: tuple[MoveNotation, ...]
     score_before: Score
     score_after: Score
+    # Had the best other move been played. Only looked up if the engine's choice was.
+    alternative_score: Score | None
 
 
 @dataclass(frozen=True, slots=True)

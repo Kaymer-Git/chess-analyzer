@@ -27,8 +27,14 @@ FALLBACK_LOCATIONS = ("/usr/games/stockfish",)
 class PositionEvaluator(Protocol):
     """Anything that can judge positions: Stockfish, a cache, a test fake..."""
 
-    def evaluate(self, boards: Sequence[chess.Board]) -> Iterator[PositionEvaluation]:
-        """Yield one evaluation per board, in order, as they become available."""
+    def evaluate(
+        self, boards: Sequence[chess.Board], played: Sequence[chess.Move | None]
+    ) -> Iterator[PositionEvaluation]:
+        """Yield one evaluation per board, in order, as they become available.
+
+        `played` has the move chosen on each board, or None. Where it is the best
+        one, the evaluation says how good the best alternative was.
+        """
         ...
 
 
@@ -66,9 +72,12 @@ class EnginePool:
         for engine in idle:
             engine.close()
 
-    def evaluate(self, boards: Sequence[chess.Board]) -> Iterator[PositionEvaluation]:
+    def evaluate(
+        self, boards: Sequence[chess.Board], played: Sequence[chess.Move | None]
+    ) -> Iterator[PositionEvaluation]:
         length = self._config.run_length
-        runs = [boards[start : start + length] for start in range(0, len(boards), length)]
+        steps = list(zip(boards, played, strict=True))
+        runs = [steps[start : start + length] for start in range(0, len(steps), length)]
         if not runs:
             return
         cancelled = threading.Event()
@@ -81,14 +90,16 @@ class EnginePool:
             cancelled.set()
             executor.shutdown(wait=False, cancel_futures=True)
 
-    def _search(self, run: Sequence[chess.Board], cancelled: threading.Event) -> list[PositionEvaluation]:
+    def _search(
+        self, run: Sequence[tuple[chess.Board, chess.Move | None]], cancelled: threading.Event
+    ) -> list[PositionEvaluation]:
         results = []
         with self._borrow() as engine:
             engine.forget()
-            for board in run:
+            for board, move in run:
                 if cancelled.is_set():
                     break
-                results.append(engine.evaluate(board))
+                results.append(engine.evaluate(board, move))
         return results
 
     @contextmanager
@@ -143,20 +154,29 @@ class _Stockfish:
         """Make the next search start without memory of earlier ones."""
         self._game = object()  # python-chess announces a new game when this changes
 
-    def evaluate(self, board: chess.Board) -> PositionEvaluation:
+    def evaluate(self, board: chess.Board, played: chess.Move | None) -> PositionEvaluation:
         outcome = board.outcome()
         if outcome is not None:
             return PositionEvaluation(score=_final_score(outcome))
         try:
-            info = self._engine.analyse(board, self._limit, game=self._game)
+            best = self._search(board)
+            others = [move for move in board.legal_moves if move != played]
+            compare = others and (best.get("pv") or [None])[0] == played
+            alternative = self._search(board, others) if compare else None
         except (chess.engine.EngineError, TimeoutError) as error:
             raise EngineError(f"The engine failed on {board.fen()}: {error}") from error
-        if "score" not in info or not info.get("pv"):
+        if "score" not in best or not best.get("pv") or (compare and "score" not in alternative):
             raise EngineError(f"The engine returned no evaluation for {board.fen()}")
         return PositionEvaluation(
-            score=_convert_score(info["score"]),
-            best_line=_convert_line(board, info["pv"]),
+            score=_convert_score(best["score"]),
+            best_line=_convert_line(board, best["pv"]),
+            alternative_score=_convert_score(alternative["score"]) if compare else None,
         )
+
+    def _search(
+        self, board: chess.Board, moves: list[chess.Move] | None = None
+    ) -> chess.engine.InfoDict:
+        return self._engine.analyse(board, self._limit, game=self._game, root_moves=moves)
 
 
 def default_workers(threads: int) -> int:

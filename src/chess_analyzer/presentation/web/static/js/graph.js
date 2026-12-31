@@ -1,5 +1,5 @@
 import { el, svg } from "./dom.js";
-import { TAGS, formatScore, isError, moveLabel, shareAfter, shareBefore } from "./score.js";
+import { TAGS, formatScore, isError, isSpecial, moveLabel, shareAfter, shareBefore } from "./score.js";
 
 /** Evaluation over the game. Click to jump to a move, hover for its details. */
 export class EvaluationGraph {
@@ -26,7 +26,7 @@ export class EvaluationGraph {
     const drawing = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" },
       svg("path", { class: "area", d: `M0 100 L${points.join(" L")} L${this.#x(moves.length)} 100 Z` }),
       svg("line", { class: "middle", x1: 0, x2: 100, y1: 50, y2: 50 }));
-    const dots = moves.filter(isError).map((move) => {
+    const dots = moves.filter((move) => isError(move) || isSpecial(move)).map((move) => {
       const dot = el("i", { className: `dot ${move.classification}` });
       dot.style.left = `${this.#x(move.ply)}%`;
       dot.style.top = `${100 - shareAfter(move)}%`;

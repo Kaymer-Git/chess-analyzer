@@ -1,10 +1,12 @@
 // Turning scores and verdicts into something to display.
 import { el } from "./dom.js";
 
-/** Symbols follow standard chess annotation. Tags without one are unremarkable. */
+/** From best to worst. Symbols follow standard chess annotation where there is one. */
 export const TAGS = {
+  brilliant: { label: "Brilliant", symbol: "!!" },
+  great: { label: "Great", symbol: "!" },
   best: { label: "Best", symbol: "★" },
-  good: { label: "Good", symbol: "" },
+  good: { label: "Good", symbol: "✓" },
   inaccuracy: { label: "Inaccuracy", symbol: "?!" },
   mistake: { label: "Mistake", symbol: "?" },
   blunder: { label: "Blunder", symbol: "??" },
@@ -15,7 +17,10 @@ export const MATE_NOTES = {
   missed: "misses a forced mate",
 };
 
+/** Great and brilliant moves get an animation. */
+export const isSpecial = (move) => ["brilliant", "great"].includes(move.classification);
 export const isError = (move) => ["inaccuracy", "mistake", "blunder"].includes(move.classification);
+export const isBest = (move) => move.played.uci === move.best.uci;
 
 export function formatScore(score, decimals = 2) {
   if (score.mate_winner) {
@@ -38,8 +43,5 @@ export const shareAfter = (move) => whiteShare(move.score_after, move.win_probab
 export const moveLabel = (move) =>
   `${move.move_number}${move.side === "white" ? "." : "..."} ${move.played.san}`;
 
-/** The annotation symbol as an array of nodes, empty for tags without one. */
-export function badge(tag) {
-  const { symbol } = TAGS[tag];
-  return symbol ? [el("span", { className: `badge ${tag}`, ariaHidden: "true" }, symbol)] : [];
-}
+export const badge = (tag) =>
+  el("span", { className: `badge ${tag}`, ariaHidden: "true" }, TAGS[tag].symbol);

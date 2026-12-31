@@ -2,7 +2,7 @@
 import { renderBoard } from "./board.js";
 import { EvaluationGraph } from "./graph.js";
 import { MoveList, renderSummary, renderVerdict } from "./review.js";
-import { formatScore, shareAfter, shareBefore } from "./score.js";
+import { formatScore, isBest, isSpecial, shareAfter, shareBefore } from "./score.js";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const $ = (id) => document.getElementById(id);
@@ -51,7 +51,8 @@ export class ReviewView {
     $("progress").value = move.ply;
     this.moveList.add(move);
     this.graph.render(this.moves, this.total);
-    this.draw();
+    // Redrawing the board would interrupt an animation, and it hasn't changed.
+    this.drawStatus();
   }
 
   setMoves(moves) {
@@ -76,7 +77,7 @@ export class ReviewView {
     this.index = Math.max(0, Math.min(this.moves.length, index));
     this.moveList.select(this.index);
     this.graph.select(this.index);
-    this.draw();
+    this.draw({ celebrate: true });
   }
 
   flip() {
@@ -98,20 +99,32 @@ export class ReviewView {
     action();
   }
 
-  draw() {
-    const { moves, index, flipped, headers } = this;
-    const move = moves[index - 1];
+  get move() {
+    return this.moves[this.index - 1]; // the one that led to this position
+  }
+
+  draw({ celebrate = false } = {}) {
+    const { flipped, move } = this;
     renderBoard($("board"), {
       fen: move ? move.fen_after : this.initialFen,
       flipped,
       lastMove: move?.played.uci,
-      arrow: move && move.classification !== "best" ? move.best.uci : null,
+      tag: move?.classification,
+      celebrate: celebrate && move && isSpecial(move),
+      // Pointing at another move would spoil the praise.
+      arrow: move && !isBest(move) && !isSpecial(move) ? move.best.uci : null,
     });
     $("board").setAttribute("aria-label", move ? `Position after ${move.played.san}` : "Starting position");
+    renderVerdict($("verdict"), move);
+    this.drawStatus();
+  }
+
+  /** Everything around the board. */
+  drawStatus() {
+    const { moves, index, flipped, headers, move } = this;
     if (move) this.drawEvalBar(move.score_after, shareAfter(move));
     else if (moves.length) this.drawEvalBar(moves[0].score_before, shareBefore(moves[0]));
     else this.drawEvalBar(null, 50);
-    renderVerdict($("verdict"), move);
 
     const names = [headers.Black ?? "", headers.White ?? ""];
     if (flipped) names.reverse();

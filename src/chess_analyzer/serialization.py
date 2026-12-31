@@ -36,6 +36,7 @@ def game_from_dict(data: dict[str, Any]) -> EvaluatedGame:
 
 
 def _move(data: dict[str, Any]) -> EvaluatedMove:
+    alternative = data.get("alternative_score")
     return EvaluatedMove(
         **{
             **data,
@@ -45,6 +46,8 @@ def _move(data: dict[str, Any]) -> EvaluatedMove:
             "best_line": tuple(MoveNotation(**step) for step in data["best_line"]),
             "score_before": _score(data["score_before"]),
             "score_after": _score(data["score_after"]),
+            # Missing from reviews made before it was recorded.
+            "alternative_score": _score(alternative) if alternative else None,
         }
     )
 

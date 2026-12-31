@@ -111,6 +111,21 @@ class MatePenaltyConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class SpecialMovesConfig:
+    """What makes a move great or brilliant. Chances are in percent, from the mover's side."""
+
+    great_gap: float = 15  # great: how much worse every other move was
+    brilliant_sacrifice: int = 2  # brilliant: points given up (pawn 1, piece 3, rook 5, queen 9)
+    brilliant_max_loss: float = 2  # it may fall this far short of the engine's choice
+    brilliant_min_result: float = 45  # but must leave at least these chances
+    brilliant_max_alternative: float = 95  # and not be needless, with a safe win at hand
+
+    def __post_init__(self) -> None:
+        for item in fields(self):
+            _require_positive_number(f"special_moves.{item.name}", getattr(self, item.name))
+
+
+@dataclass(frozen=True, slots=True)
 class ChessComConfig:
     """Listing a player's games."""
 
@@ -153,6 +168,7 @@ class AppConfig:
     classification: ClassificationConfig = field(default_factory=ClassificationConfig)
     win_probability: WinProbabilityConfig = field(default_factory=WinProbabilityConfig)
     mate_penalties: MatePenaltyConfig = field(default_factory=MatePenaltyConfig)
+    special_moves: SpecialMovesConfig = field(default_factory=SpecialMovesConfig)
     chesscom: ChessComConfig = field(default_factory=ChessComConfig)
     web: WebConfig = field(default_factory=WebConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
@@ -164,6 +180,7 @@ _SECTIONS = {
     "classification": ClassificationConfig,
     "win_probability": WinProbabilityConfig,
     "mate_penalties": MatePenaltyConfig,
+    "special_moves": SpecialMovesConfig,
     "chesscom": ChessComConfig,
     "web": WebConfig,
     "storage": StorageConfig,

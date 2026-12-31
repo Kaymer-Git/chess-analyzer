@@ -1,9 +1,15 @@
 import { el, svg } from "./dom.js";
+import { badge } from "./score.js";
 
 const FILES = "abcdefgh";
+const SPARKS = 10;
 
-/** Draw a position. `lastMove` and `arrow` are UCI strings such as "g1f3". */
-export function renderBoard(container, { fen, flipped, lastMove, arrow }) {
+/**
+ * Draw a position. `lastMove` and `arrow` are UCI strings such as "g1f3", and
+ * `tag` is the verdict on the last move. `celebrate` plays the animation that
+ * great and brilliant moves have.
+ */
+export function renderBoard(container, { fen, flipped, lastMove, tag, celebrate, arrow }) {
   const pieces = parseFen(fen);
   const moved = lastMove ? [lastMove.slice(0, 2), lastMove.slice(2, 4)] : [];
   const squares = [];
@@ -16,8 +22,13 @@ export function renderBoard(container, { fen, flipped, lastMove, arrow }) {
       square.dataset.square = name;
       square.classList.toggle("dark", (file + rank) % 2 === 1);
       square.classList.toggle("moved", moved.includes(name));
+      if (tag && moved.includes(name)) square.classList.add(tag);
       if (pieces[name]) {
         square.append(el("img", { src: `/pieces/${pieces[name]}.svg`, alt: "", draggable: false }));
+      }
+      if (tag && name === moved[1]) {
+        square.append(badge(tag));
+        if (celebrate) addCelebration(square, lastMove, tag, flipped);
       }
       if (column === 0) square.append(el("small", { className: "rank" }, String(rank)));
       if (row === 7) square.append(el("small", { className: "file" }, FILES[file]));
@@ -26,6 +37,21 @@ export function renderBoard(container, { fen, flipped, lastMove, arrow }) {
   }
   container.replaceChildren(...squares);
   if (arrow) container.append(drawArrow(arrow, flipped));
+}
+
+/** The piece glides in, then the badge pops with a ripple, and sparks if brilliant. */
+function addCelebration(square, uci, tag, flipped) {
+  const direction = flipped ? -1 : 1;
+  square.classList.add("celebrate");
+  // Where the piece comes from, in squares.
+  square.style.setProperty("--from-x", direction * (FILES.indexOf(uci[0]) - FILES.indexOf(uci[2])));
+  square.style.setProperty("--from-y", direction * (uci[3] - uci[1]));
+  square.append(el("i", { className: "ripple" }));
+  for (let i = 0; tag === "brilliant" && i < SPARKS; i++) {
+    const spark = el("i", { className: "spark" });
+    spark.style.setProperty("--angle", `${(360 / SPARKS) * i}deg`);
+    square.append(spark);
+  }
 }
 
 function parseFen(fen) {

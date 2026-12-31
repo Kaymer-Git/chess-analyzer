@@ -13,6 +13,7 @@ from chess_analyzer.config import (
     ClassificationMethod,
     EvaluationConfig,
     MatePenaltyConfig,
+    SpecialMovesConfig,
     WinProbabilityConfig,
 )
 from chess_analyzer.models import (
@@ -25,6 +26,7 @@ from chess_analyzer.models import (
     Score,
     Side,
 )
+from chess_analyzer.tactics import is_obvious, is_sacrifice
 
 # Lichess's fitted curve from winning chances lost to move accuracy, see
 # modules/analyse/src/main/AccuracyPercent.scala in lichess-org/lila.
@@ -45,6 +47,11 @@ class MoveAssessment:
     win_probability_loss: float  # percentage points
     is_best_move: bool
     mate_event: MateEvent | None
+    fen_before: str
+    played: str  # UCI
+    # Winning chances from the mover's side, in percent.
+    chances_after: float
+    chances_otherwise: float | None  # with the best other move, if known
 
 
 class MoveClassifier(Protocol):
@@ -108,6 +115,42 @@ class MatePenalties:
         return Classification.BLUNDER
 
 
+class SpecialMoves:
+    """Wraps another classifier, picking out great and brilliant moves among the good ones."""
+
+    def __init__(self, base: MoveClassifier, config: SpecialMovesConfig) -> None:
+        self._base = base
+        self._config = config
+
+    def classify(self, move: MoveAssessment) -> Classification:
+        verdict = self._base.classify(move)
+        if verdict not in (Classification.BEST, Classification.GOOD):
+            return verdict
+        if move.chances_otherwise is None:
+            return verdict  # the only legal move is nobody's achievement
+        if self._is_brilliant(move):
+            return Classification.BRILLIANT
+        if self._is_great(move):
+            return Classification.GREAT
+        return verdict
+
+    def _is_brilliant(self, move: MoveAssessment) -> bool:
+        config = self._config
+        return (
+            move.win_probability_loss <= config.brilliant_max_loss
+            and move.chances_after >= config.brilliant_min_result
+            and move.chances_otherwise <= config.brilliant_max_alternative
+            and is_sacrifice(move.fen_before, move.played, config.brilliant_sacrifice)
+        )
+
+    def _is_great(self, move: MoveAssessment) -> bool:
+        return (
+            move.is_best_move
+            and move.chances_after - move.chances_otherwise >= self._config.great_gap
+            and not is_obvious(move.fen_before, move.played)
+        )
+
+
 def create_classifier(config: AppConfig) -> MoveClassifier:
     match config.classification.method:
         case ClassificationMethod.WIN_PROBABILITY:
@@ -115,8 +158,8 @@ def create_classifier(config: AppConfig) -> MoveClassifier:
         case ClassificationMethod.CENTIPAWNS:
             classifier = CentipawnClassifier(config.classification)
     if config.mate_penalties.enabled:
-        return MatePenalties(classifier, config.mate_penalties)
-    return classifier
+        classifier = MatePenalties(classifier, config.mate_penalties)
+    return SpecialMoves(classifier, config.special_moves)
 
 
 class MoveJudge:
@@ -153,6 +196,10 @@ class MoveJudge:
             win_probability_loss=max(0.0, sign * (chance_before - chance_after)),
             is_best_move=is_best,
             mate_event=None if is_best else find_mate_event(move),
+            fen_before=move.fen_before,
+            played=move.played.uci,
+            chances_after=_chances_for(move.side, chance_after),
+            chances_otherwise=self._chances_otherwise(move, is_best),
         )
         facts = {field.name: getattr(move, field.name) for field in fields(EvaluatedMove)}
         return AnalyzedMove(
@@ -165,6 +212,14 @@ class MoveJudge:
             mate_event=assessment.mate_event,
             classification=self._classifier.classify(assessment),
         )
+
+
+    def _chances_otherwise(self, move: EvaluatedMove, is_best: bool) -> float | None:
+        score = move.alternative_score if is_best else move.score_before
+        if score is None:
+            return None
+        centipawns = capped_centipawns(score, self._config.score_cap)
+        return _chances_for(move.side, win_probability(centipawns, self._config.win_curve))
 
 
 def find_mate_event(move: EvaluatedMove) -> MateEvent | None:
@@ -199,6 +254,10 @@ def move_accuracy(win_probability_loss: float) -> float:
 
 def _opponent(side: Side) -> Side:
     return Side.BLACK if side is Side.WHITE else Side.WHITE
+
+
+def _chances_for(side: Side, white_chances: float) -> float:
+    return white_chances if side is Side.WHITE else 100 - white_chances
 
 
 def _centipawns_for(side: Side, score: Score) -> int:

@@ -17,6 +17,8 @@ from chess_analyzer.openings import find_opening
 from chess_analyzer.statistics import summarize_player
 
 STYLES = {
+    Classification.BRILLIANT: "bold cyan",
+    Classification.GREAT: "bold blue",
     Classification.BEST: "green",
     Classification.GOOD: "",
     Classification.INACCURACY: "yellow",
@@ -70,7 +72,7 @@ def _moves_table(analysis: GameAnalysis) -> Table:
         tag = move.classification
         table.add_row(
             _numbered(move),
-            "" if tag is Classification.BEST else move.best.san,
+            "" if move.played.uci == move.best.uci else move.best.san,
             format_score(move.score_before),
             format_score(move.score_after),
             str(move.centipawn_loss),

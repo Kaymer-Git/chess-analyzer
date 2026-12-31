@@ -34,6 +34,7 @@ EVALUATED = EvaluatedGame(
             best_line=(MOVE,),
             score_before=Score.cp(20),
             score_after=Score.mate(0, Side.BLACK),
+            alternative_score=None,
         ),
     ),
 )

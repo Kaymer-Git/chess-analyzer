@@ -20,7 +20,7 @@ from chess_analyzer.serialization import MOVE_FIELDS, game_from_dict, game_to_di
 # Raise this, and add a migration in ReviewStore, whenever existing tables or the
 # stored analysis format change. Files with a higher version are refused, so
 # don't raise it for a new table, which older versions simply ignore.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS reviews (
@@ -136,7 +136,9 @@ def _migrate_from_v1(db: sqlite3.Connection) -> None:
     for review_id, settings_json, analysis_json in rows:
         old_settings, game = json.loads(settings_json), json.loads(analysis_json)
         settings = {key: old_settings[key] for key in ("engine", "depth", "time_limit_seconds")}
-        game["moves"] = [{name: move[name] for name in MOVE_FIELDS} for move in game["moves"]]
+        game["moves"] = [
+            {name: move[name] for name in MOVE_FIELDS if name in move} for move in game["moves"]
+        ]
         moves = [move["played"]["uci"] for move in game["moves"]]
         fingerprint = _fingerprint(game["headers"], game["initial_fen"], moves, settings)
         if fingerprint in seen:

@@ -1,3 +1,4 @@
+import chess
 import pytest
 
 from chess_analyzer.config import AppConfig
@@ -13,13 +14,14 @@ def analysis(*centipawns):
             ply=i,
             move_number=(i + 1) // 2,
             side=Side.WHITE if i % 2 else Side.BLACK,
-            fen_before="",
+            fen_before=chess.STARTING_FEN,
             fen_after="",
-            played=MoveNotation("a", "a"),
-            best=MoveNotation("b", "b"),
+            played=MoveNotation("a3", "a2a3"),
+            best=MoveNotation("b3", "b2b3"),
             best_line=(),
             score_before=Score.cp(before),
             score_after=Score.cp(after),
+            alternative_score=None,
         )
         for i, (before, after) in enumerate(zip(centipawns, centipawns[1:]), start=1)
     )

@@ -19,7 +19,7 @@ JUDGE = create_judge(AppConfig())
 
 
 class FirstLegalMove:
-    def evaluate(self, boards):
+    def evaluate(self, boards, played):
         for board in boards:
             move = next(iter(board.legal_moves))
             line = (MoveNotation(san=board.san(move), uci=move.uci()),)
@@ -27,7 +27,7 @@ class FirstLegalMove:
 
 
 class Broken:
-    def evaluate(self, boards):
+    def evaluate(self, boards, played):
         raise EngineError("no engine")
 
 

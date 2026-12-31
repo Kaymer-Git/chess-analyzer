@@ -32,4 +32,5 @@ def engine_settings(config: AppConfig) -> dict[str, Any]:
         "engine": config.engine.path,
         "depth": config.engine.depth,
         "time_limit_seconds": config.engine.time_limit_seconds,
+        "alternatives": True,  # reviews without them can't show great moves
     }

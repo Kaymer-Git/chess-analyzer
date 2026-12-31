@@ -16,7 +16,7 @@ def analysis(pgn):
         board.push(move)
         moves.append(
             EvaluatedMove(
-                ply, 1, Side.WHITE, before, board.fen(), note, note, (), Score.cp(0), Score.cp(0)
+                ply, 1, Side.WHITE, before, board.fen(), note, note, (), Score.cp(0), Score.cp(0), None
             )
         )
     evaluated = EvaluatedGame(game.headers, game.initial_board.fen(), tuple(moves))

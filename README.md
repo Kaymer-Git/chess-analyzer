@@ -30,7 +30,8 @@ Then open <http://127.0.0.1:8000>.
 2. Pick one of your recent games. Moves appear as they are analysed.
 3. Step through with the arrow keys, or click the graph or move list. `F` flips
    the board, and the green arrow shows the engine's choice when a different move
-   was played.
+   was played. The symbol on the board is the verdict on the move just made, and
+   great and brilliant moves are animated.
 
 Finished reviews are saved in `~/.chess-analyzer/reviews.db` (`[storage]` in
 `config.toml`) and marked "Reviewed" in the list, so they reopen instantly. Going
@@ -65,6 +66,8 @@ about 1.5 when already nine pawns ahead.
 
 | Verdict    | `win_probability` (default) | `centipawns`     |
 |------------|-----------------------------|------------------|
+| Brilliant  | a sound sacrifice, see below | same            |
+| Great      | the only good move, see below | same           |
 | Best       | matches the engine move     | same             |
 | Good       | loss under 5 points         | loss under 50    |
 | Inaccuracy | 5 to under 10               | 50 to 99         |
@@ -74,6 +77,13 @@ about 1.5 when already nine pawns ahead.
 Choose with `method` under `[classification]` in `config.toml`; both sets of
 thresholds are there too. Changes apply to saved reviews as well, without
 running Stockfish again.
+
+A move is **great** if it matches the engine's choice and every other move was at
+least 15 points worse. Getting out of check and simply winning material don't
+count. It is **brilliant** if it gives up at least 2 points of material on purpose,
+is about as good as the engine's choice, leaves the mover no worse than roughly
+even, and there was no easy win without it. Adjust this under `[special_moves]`.
+Chess.com uses its own rules, so its verdicts will sometimes differ.
 
 Accuracy uses Lichess's formula: each move scores 0 to 100 by the winning chances
 it lost, and moves in volatile stretches of the game count for more. Expect it to
@@ -99,6 +109,7 @@ src/chess_analyzer/
   engine.py         Pool of Stockfish processes; PositionEvaluator interface
   engine_download.py  Installs Stockfish if it is missing
   evaluation.py     Losses, accuracy, verdicts; MoveClassifier interface
+  tactics.py        Recognises sacrifices and obvious moves
   analyzer.py       The analysis loop
   statistics.py     Per-player totals
   chesscom.py       Downloads a player's recent games from Chess.com

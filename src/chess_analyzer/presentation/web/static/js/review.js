@@ -1,6 +1,6 @@
 // The text side of the review: move list, verdict on one move, player summary.
 import { el } from "./dom.js";
-import { MATE_NOTES, TAGS, badge, formatScore, moveLabel } from "./score.js";
+import { MATE_NOTES, TAGS, badge, formatScore, isBest, isSpecial, moveLabel } from "./score.js";
 
 export class MoveList {
   constructor(container, onSelect) {
@@ -22,7 +22,7 @@ export class MoveList {
       this.container.append(row);
     }
     const button = el("button", { type: "button", className: move.classification },
-      move.played.san, ...badge(move.classification),
+      move.played.san, badge(move.classification),
       el("span", { className: "soft score" }, formatScore(move.score_after)));
     button.addEventListener("click", () => this.onSelect(move.ply));
     this.buttons.push(button);
@@ -55,16 +55,16 @@ export function renderVerdict(container, move) {
     return;
   }
   const lines = [
-    el("p", {}, el("strong", {}, moveLabel(move)), " ", ...badge(move.classification),
+    el("p", {}, el("strong", {}, moveLabel(move)), " ", badge(move.classification),
       ` ${TAGS[move.classification].label}`,
       move.mate_event ? `, ${MATE_NOTES[move.mate_event]}` : ""),
     el("p", { className: "soft" },
       `${formatScore(move.score_before)} → ${formatScore(move.score_after)}, centipawn loss ${move.centipawn_loss}`),
     el("p", { className: "soft" }, `${move.side === "white" ? "White" : "Black"}'s winning chances ${chances(move)}`),
   ];
-  if (move.classification !== "best") {
+  if (!isBest(move)) {
     const line = move.best_line.slice(1, 6).map((step) => step.san).join(" ");
-    lines.push(el("p", {}, "Best was ", el("strong", {}, move.best.san),
+    lines.push(el("p", {}, isSpecial(move) ? "The engine's choice was " : "Best was ", el("strong", {}, move.best.san),
       el("span", { className: "soft" }, line && `, then ${line}`)));
   }
   container.replaceChildren(...lines);
@@ -80,6 +80,6 @@ export function renderSummary(table, players, headers) {
       row("Accuracy", (player) => (player.accuracy === null ? "–" : `${player.accuracy.toFixed(1)}%`)),
       row("Average centipawn loss", (player) => player.average_centipawn_loss.toFixed(1)),
       ...Object.entries(TAGS).map(([tag, { label }]) =>
-        row([label, " ", ...badge(tag)], (player) => player.counts[tag]))),
+        row([label, " ", badge(tag)], (player) => player.counts[tag]))),
   );
 }
