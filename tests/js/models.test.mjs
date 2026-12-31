@@ -1,5 +1,5 @@
 // The 3D models and textures are made by tools/miniatures. This checks that they fit the app.
-// Run by tests/test_battlefield.py, or directly with `node --test tests/js`.
+// Run by tests/test_battlefield.py, or directly with `node --test "tests/js/*.test.mjs"`.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";

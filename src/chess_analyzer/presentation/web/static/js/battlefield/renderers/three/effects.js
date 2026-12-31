@@ -99,7 +99,7 @@ export const EFFECTS = {
         halo.material.opacity = level * 0.2;
         halo.position.copy(piece.position).y += piece.height * 0.5;
         lamp.position.copy(piece.position).y += piece.height + 0.5;
-        lamp.intensity = level * 9;
+        lamp.intensity = level * 5;
       },
       dispose() {
         piece.setMaterial(piece.material);

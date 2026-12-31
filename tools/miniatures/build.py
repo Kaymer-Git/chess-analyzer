@@ -80,7 +80,7 @@ def outwards(mesh):
     """Turn the faces of a closed shape around if they look inwards."""
     tris = mesh.tris()
     edges = np.sort(np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), 1)
-    closed = (np.unique(edges, axis=0, return_counts=True)[1] >= 2).mean() > 0.9
+    closed = (np.unique(edges, axis=0, return_counts=True)[1] >= 2).mean() > 0.99
     a, b, c = (mesh.v[tris[:, i]] - mesh.v.mean(0) for i in range(3))
     if closed and np.einsum("ij,ij->", a, np.cross(b, c)) < 0:
         return replace(mesh, f=[f[:, ::-1] for f in mesh.f])

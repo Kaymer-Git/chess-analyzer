@@ -119,7 +119,10 @@ function withSurfaces(material, uniforms) {
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = surfaceRough;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metal * (1.0 - grime * 0.6);")
       .replace("#include <normal_fragment_maps>", FRAGMENT_NORMAL)
-      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance = totalEmissiveRadiance * (0.35 + color * 2.0) + (paint == ${GLOW} ? uPaint[${GLOW}] * 1.5 : vec3(0.0));`)
+      .replace("#include <emissivemap_fragment>", `
+// Light from behind catches the outline, so that the paint stays visible.
+float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
+totalEmissiveRadiance = totalEmissiveRadiance * (0.03 + rim * 1.7) + (paint == ${GLOW} ? uPaint[${GLOW}] * 1.5 : vec3(0.0));`)
       .replace("#include <aomap_fragment>", FRAGMENT_SKY);
   };
   material.customProgramCacheKey = () => "surfaces";

@@ -14,7 +14,9 @@ const LIMITS = { elevation: [0.2, 1.5] };
 const FINE_MODELS_WITHIN = 7.5; // squares from the camera
 const APERTURE = { near: 0.045, far: 0.09 }; // width of the lens opening, up close and over the board
 const STILL_AFTER = 0.14; // seconds without a change
-const SLOW = { frame: 0.045, smallest: 0.75 }; // frames that take longer lower the resolution
+// Frames that take longer lower the resolution. If one picture of a photograph takes longer than
+// `still`, there will be no photographs, because the page would respond too late.
+const SLOW = { frame: 0.045, still: 0.2, smallest: 0.75 };
 const SIDES = ["white", "black"];
 const { clamp, lerp } = THREE.MathUtils;
 
@@ -223,7 +225,9 @@ export class ThreeRenderer {
 
   /** Drawing happens once per frame at most, and only if something changed. */
   render() {
-    this.pending ??= requestAnimationFrame(() => this.renderNow());
+    if (this.pending) return;
+    this.asked = performance.now() / 1000;
+    this.pending = requestAnimationFrame(() => this.renderNow());
   }
 
   renderNow() {
@@ -236,29 +240,39 @@ export class ThreeRenderer {
     this.placeCamera();
     this.picture.draw(this.scene, this.camera, this.world);
     this.picture.show(this.overlay, this.camera);
-    this.waiting = setTimeout(() => this.refine(), STILL_AFTER * 1000);
+    if (!this.modest) this.waiting = setTimeout(() => this.refine(), STILL_AFTER * 1000);
   }
 
   /** Nothing moves any more, so there is time for a better picture. */
-  refine() {
+  refine(asked = null) {
     if (!this.element.clientWidth) return;
-    const more = this.picture.refine(this.scene, this.camera, this.world, performance.now() / 1000);
+    const now = performance.now() / 1000;
+    this.late = asked !== null && now - asked > SLOW.still ? (this.late ?? 0) + 1 : 0;
+    if (this.late >= 3) {
+      this.modest = true;
+      this.lowerResolution(SLOW.smallest);
+      this.renderNow();
+      return;
+    }
+    const more = this.picture.refine(this.scene, this.camera, this.world, now);
     this.picture.show(this.overlay, this.camera);
-    if (more) this.refining = requestAnimationFrame(() => this.refine());
+    if (more) this.refining = requestAnimationFrame(() => this.refine(now));
     else this.element.dataset.photo = this.picture.count;
   }
 
   /** On computers that can't keep up while something moves, draw fewer pixels. */
   keepPace() {
     delete this.element.dataset.photo;
-    const now = performance.now() / 1000;
-    const passed = now - (this.last ?? 0);
-    this.last = now;
-    if (passed > 0.5) this.slow = 0;
-    else this.slow = passed > SLOW.frame ? (this.slow ?? 0) + 1 : Math.max(0, (this.slow ?? 0) - 1);
+    const waited = performance.now() / 1000 - (this.asked ?? Infinity);
+    this.asked = null;
+    this.slow = Math.max(0, (this.slow ?? 0) + (waited > SLOW.frame ? Math.min(4, waited / SLOW.frame) : -1));
     if (this.slow < 12 || this.ratio <= SLOW.smallest) return;
     this.slow = 0;
-    this.ratio = Math.max(SLOW.smallest, this.ratio * 0.75);
+    this.lowerResolution(Math.max(SLOW.smallest, this.ratio * 0.75));
+  }
+
+  lowerResolution(ratio) {
+    this.ratio = Math.min(this.ratio, ratio);
     this.picture.resize(this.element.clientWidth, this.element.clientHeight, this.ratio);
   }
 

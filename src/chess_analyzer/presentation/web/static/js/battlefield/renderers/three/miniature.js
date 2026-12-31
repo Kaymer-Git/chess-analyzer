@@ -107,7 +107,10 @@ export class Miniature extends THREE.Group {
     const rear = now("mount.x"); // negative when the horse rises
     const falling = then("mount.x");
     mount.rotation.x = rear;
-    mount.position.copy(this.places.mount).y += riding ? lift : 0;
+    // A rising horse sinks onto its hind legs, which stay on the ground, and brings its weight over them.
+    mount.position.copy(this.places.mount);
+    mount.position.y += riding ? lift + rear * 0.05 : 0;
+    mount.position.z -= rear * 0.17;
     neck.rotation.x = -rear * 0.3;
     for (const [leg, knee, early] of [[legFL, kneeFL, 1], [legFR, kneeFR, 0.72]]) {
       leg.rotation.x = rear * 0.75 * early;

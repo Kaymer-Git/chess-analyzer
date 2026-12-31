@@ -168,14 +168,19 @@ def shield_plate():
 
 
 def column(height, radius=0.024, color=WHITE):
-    a = circle(48)
-    flute = radius * (1 - 0.07 * np.abs(np.sin(a * 8)))
-    y = np.linspace(0.035, height - 0.04, 6)
-    v = np.concatenate([np.column_stack([np.sin(a) * flute * (1 - 0.14 * (k / height) ** 1.6), np.full(48, k), np.cos(a) * flute * (1 - 0.14 * (k / height) ** 1.6)]) for k in y])
     r = radius
-    return [Mesh(v, [grid_faces(6, 48, wrap_columns=True)], STONE, color), block((r * 3, 0.014, r * 3), 0.0008, color=color),
-            lathe([[r * 1.35, 0.014], [r * 1.4, 0.02], [r * 1.1, 0.026], [r * 1.2, 0.032], [r, 0.037]], 24, mat=STONE, color=color),
-            lathe([[r * 0.86, height - 0.042], [r * 1.0, height - 0.03], [r * 1.5, height - 0.014]], 24, mat=STONE, color=color), block((r * 3.2, 0.014, r * 3.2), 0.0008, color=color).moved([0, height - 0.014, 0])]
+    base, capital = 1.55 * r, height - 1.8 * r
+    a = circle(48)
+    flute = r * (1 - 0.07 * np.abs(np.sin(a * 8)))
+    v = []
+    for y in np.linspace(base, capital, 6):
+        width = flute * (1 - 0.14 * (y / height) ** 1.6)
+        v.append(np.column_stack([np.sin(a) * width, np.full(48, y), np.cos(a) * width]))
+    foot = [[1.35, 0.58], [1.42, 0.72], [1.38, 0.86], [1.12, 0.98], [1.1, 1.1], [1.24, 1.24], [1.18, 1.4], [1, 1.55]]
+    top = [[0.86, -1.85], [0.93, -1.75], [0.88, -1.62], [0.9, -1.3], [1.08, -1.02], [1.36, -0.8], [1.48, -0.6]]
+    return [Mesh(np.concatenate(v), [grid_faces(6, 48, wrap_columns=True)], STONE, color), block((r * 3, 0.58 * r, r * 3), 0.035 * r, color=color),
+            lathe(np.multiply(foot, r), 32, mat=STONE, color=color), lathe(np.multiply(top, r) + [0, height], 32, mat=STONE, color=color),
+            block((r * 3.2, 0.6 * r, r * 3.2), 0.035 * r, color=color).moved([0, height - 0.6 * r, 0])]
 
 
 def arch():

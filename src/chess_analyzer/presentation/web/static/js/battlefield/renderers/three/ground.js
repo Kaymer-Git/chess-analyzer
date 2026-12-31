@@ -146,7 +146,7 @@ function coordinates(color) {
   const wide = 8 + 2 * RIM;
   const context = Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d");
   const unit = size / wide;
-  context.fillStyle = new THREE.Color(color).getHSL({}).l > 0.4 ? "#3a2a1a" : "#d9c49a"; // whichever stands out
+  context.fillStyle = new THREE.Color(color).getHSL({}, THREE.SRGBColorSpace).l > 0.4 ? "#1c1108" : "#d9c49a"; // whichever stands out
   context.font = `600 ${unit * 0.27}px Georgia, "Times New Roman", serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -162,7 +162,7 @@ function coordinates(color) {
   const map = new THREE.CanvasTexture(context.canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide), new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.5, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide), new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = 0.037;
   plane.receiveShadow = true;

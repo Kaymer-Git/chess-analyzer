@@ -174,7 +174,7 @@ def surfaces():
     save("surfaces-detail", detail, 92)
 
 
-GROUND = {"grass": "Ground037", "soil": "Ground103", "sand": "Ground054", "moss": "Rock063", "masonry": "Rock064", "slate": "Rock058", "fieldstone": "Bricks102", "plaster": "Plaster002", "oak": "Wood092"}
+GROUND = {"grass": "Ground037", "soil": "Ground103", "sand": "Ground054", "moss": "Rock063", "slate": "Rock058", "plaster": "Plaster002", "oak": "Wood092"}
 
 
 def ground(size=1024):

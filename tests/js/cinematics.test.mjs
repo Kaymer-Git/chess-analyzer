@@ -1,4 +1,4 @@
-// Run by tests/test_battlefield.py, or directly with `node --test tests/js`.
+// Run by tests/test_battlefield.py, or directly with `node --test "tests/js/*.test.mjs"`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

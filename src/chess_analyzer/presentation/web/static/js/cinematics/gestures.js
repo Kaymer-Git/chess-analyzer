@@ -36,7 +36,7 @@ const CLIMAX = {
   },
   brilliant: {
     P: [{ ...RAISED, "body.lift": 0.16 }, LOWER, { ...RAISED, "body.lift": 0.16 }, { ...RAISED, "leftArm.x": -2.2 }],
-    N: [{ ...RAISED, "mount.x": -0.75 }, { ...RAISED, "rightArm.z": -0.5, "mount.x": -0.62 }, { ...RAISED, "mount.x": -0.75 }, { ...RAISED, "mount.x": 0 }],
+    N: [{ ...RAISED, "mount.x": -0.62 }, { ...RAISED, "rightArm.z": -0.5, "mount.x": -0.52 }, { ...RAISED, "mount.x": -0.62 }, { ...RAISED, "mount.x": 0 }],
     B: [{ ...RAISED, "leftArm.x": -2.4, "leftArm.z": 0.5 }, { ...RAISED, "leftArm.x": -2.6, "leftArm.z": 0.9, "body.lift": 0.08 }],
     Q: [{ "rightArm.x": -2.6, "rightArm.z": -0.6, "leftArm.x": -2.4, "leftArm.z": 0.6, "body.y": Math.PI, "body.lift": 0.08, "head.x": -0.3 },
       { "rightArm.x": -2.7, "rightArm.z": -0.9, "leftArm.x": -1.4, "leftArm.z": 1.2, "body.y": Math.PI * 2, "head.x": -0.3 }],
