@@ -48,10 +48,6 @@
             <div class="eval-bar" id="eval-bar" role="img"><div></div><span></span></div>
             <div class="board" id="board" role="img"></div>
           </div>
-          <div class="cinematic-buttons">
-            <button id="replay" hidden>Replay</button>
-            <button id="skip" title="Skip (Esc)" hidden>Skip</button>
-          </div>
           <p class="player" id="player-bottom"></p>
         </div>
         <nav class="controls" aria-label="Moves">
@@ -60,62 +56,96 @@
           <button id="next" title="Next (→)" aria-label="Next move">▶</button>
           <button id="last" title="End (End)" aria-label="Last move">⏭</button>
           <button id="flip" title="Flip board (F)">Flip</button>
-          <button id="choose-battlefield" aria-haspopup="dialog">Battlefield</button>
-          <button id="animation-settings" aria-haspopup="dialog">Animations</button>
+          <div class="segmented" id="view-mode" role="group" aria-label="View">
+            <button type="button" data-mode="2d" title="Show the 2D board">2D</button>
+            <button type="button" data-mode="3d">3D</button>
+          </div>
         </nav>
       </section>
-      <section class="panel" aria-label="Review">
+      <aside class="panel" aria-label="Analysis and settings">
         <a class="back" href="#">← All games</a>
         <p id="review-error" class="error" role="alert" hidden></p>
-        <progress id="progress" aria-label="Analysis progress" hidden></progress>
-        <p class="opening" id="opening"></p>
-        <div class="graph" id="graph"></div>
-        <div class="verdict" id="verdict" aria-live="polite"></div>
-        <ol class="moves" id="moves"></ol>
-        <table id="summary" hidden></table>
-      </section>
+        <nav class="tabs" id="tabs" aria-label="Sections">
+          <button type="button" data-panel="analysis-panel">Analysis</button>
+          <button type="button" data-panel="battlefield-panel">Battlefields</button>
+          <button type="button" data-panel="animation-panel">Animations</button>
+          <button type="button" data-panel="settings-panel">Settings</button>
+        </nav>
+
+        <section id="analysis-panel" aria-label="Analysis">
+          <progress id="progress" aria-label="Analysis progress" hidden></progress>
+          <p class="opening" id="opening"></p>
+          <div class="graph" id="graph"></div>
+          <div class="verdict" id="verdict" aria-live="polite"></div>
+          <ol class="moves" id="moves"></ol>
+          <table id="summary" hidden></table>
+        </section>
+
+        <section id="battlefield-panel" aria-labelledby="battlefield-title" hidden>
+          <h2 id="battlefield-title">Battlefields</h2>
+          <p class="note" id="battlefield-2d-note" hidden></p>
+          <div class="battlefield-preview" aria-label="Preview" role="group">
+            <div class="battlefield" id="preview"><div class="board" id="preview-board" role="img" aria-label="Preview of the board"></div></div>
+            <p id="preview-caption" aria-live="polite"></p>
+            <div class="apply">
+              <button type="button" class="primary" id="battlefield-apply">Apply</button>
+              <button type="button" id="battlefield-undo">Undo</button>
+            </div>
+          </div>
+          <nav class="pills" id="battlefield-kinds" aria-label="What to choose"></nav>
+          <div class="cards" id="battlefield-cards"></div>
+        </section>
+
+        <section id="animation-panel" aria-labelledby="animation-title" hidden>
+          <h2 id="animation-title">Animations</h2>
+          <p class="note" id="animation-2d-note" role="status" hidden>3D animations are only available in 3D Battlefield Mode.</p>
+          <div class="options">
+            <label class="option"><span>Animations<small>Everything below</small></span><input type="checkbox" id="animation-enabled"></label>
+            <label class="option"><span>Great moves<small>Golden, heroic, about 2 seconds</small></span><input type="checkbox" id="animation-great"></label>
+            <label class="option"><span>Brilliant moves<small>Blue, cinematic, about 4 seconds</small></span><input type="checkbox" id="animation-brilliant"></label>
+            <div class="option"><span id="intensity-label">Intensity</span>
+              <div class="segmented" role="group" aria-labelledby="intensity-label">
+                <button type="button" id="intensity-low">Low</button>
+                <button type="button" id="intensity-medium">Medium</button>
+                <button type="button" id="intensity-high">High</button>
+              </div>
+            </div>
+            <label class="option"><span>Cinematic camera<small>Moves in on the piece and back</small></span><input type="checkbox" id="animation-camera"></label>
+            <label class="option"><span>Sound effects</span><input type="checkbox" id="animation-sound"></label>
+          </div>
+          <p class="soft" id="animation-reduced-note" hidden>Reduced motion is on in Settings, so only a soft light and the sound play.</p>
+          <h3>This move</h3>
+          <div class="actions">
+            <button type="button" class="primary" id="replay">Replay animation</button>
+            <button type="button" id="skip">Skip</button>
+          </div>
+          <p class="soft" id="replay-note" hidden>Select a great or brilliant move to replay it.</p>
+          <h3>Try them out</h3>
+          <div class="actions">
+            <button type="button" id="preview-great">Great move</button>
+            <button type="button" id="preview-brilliant">Brilliant move</button>
+          </div>
+        </section>
+
+        <section id="settings-panel" aria-labelledby="settings-title" hidden>
+          <h2 id="settings-title">Settings</h2>
+          <div class="options">
+            <label class="option"><span>Reduced motion<small>No movement or flashes in 3D animations</small></span><input type="checkbox" id="reduced-motion"></label>
+            <label class="option"><span>Tilt the 2D board</span><input type="checkbox" id="tilt-board"></label>
+          </div>
+          <h3>Keyboard</h3>
+          <dl class="keys">
+            <dt>← →</dt><dd>Previous and next move</dd>
+            <dt>Home, End</dt><dd>First and last position</dd>
+            <dt>F</dt><dd>Flip the board</dd>
+            <dt>V</dt><dd>Switch between 2D and 3D</dd>
+            <dt>R</dt><dd>Replay the move's animation (3D)</dd>
+            <dt>Esc</dt><dd>Skip an animation</dd>
+          </dl>
+          <button type="button" id="reset-settings">Reset view, battlefield and animations</button>
+        </section>
+      </aside>
     </div>
   </main>
-
-  <dialog class="battlefield-dialog" id="battlefield-dialog" aria-labelledby="battlefield-title">
-    <div class="battlefield-menu">
-      <h2 id="battlefield-title">Choose your battlefield</h2>
-      <section class="battlefield-preview" aria-label="Preview">
-        <div class="battlefield" id="preview"><div class="board" id="preview-board" role="img" aria-label="Preview of the board"></div></div>
-        <p id="preview-caption" aria-live="polite"></p>
-        <fieldset class="views">
-          <legend>View</legend>
-          <label><input type="radio" name="battlefield-view" value="3d"> 3D</label>
-          <label><input type="radio" name="battlefield-view" value="tilted"> Tilted</label>
-          <label><input type="radio" name="battlefield-view" value="flat"> Flat</label>
-        </fieldset>
-        <p class="soft" id="no-3d" hidden>3D doesn't work in this browser, so the board is drawn flat.</p>
-      </section>
-      <section class="battlefield-choices" aria-label="Choices">
-        <nav class="tabs" id="battlefield-tabs"></nav>
-        <div class="cards" id="battlefield-cards"></div>
-      </section>
-      <footer>
-        <button type="button" id="battlefield-cancel">Cancel</button>
-        <button type="button" class="primary" id="battlefield-apply">Apply</button>
-      </footer>
-    </div>
-  </dialog>
-
-  <dialog class="animation-dialog" id="animation-dialog" aria-labelledby="animation-title">
-    <h2 id="animation-title">Animations</h2>
-    <label><input type="checkbox" id="animation-enabled"> Play animations</label>
-    <label><input type="checkbox" id="animation-sound"> Sound effects</label>
-    <label><input type="checkbox" id="animation-camera"> Move the camera</label>
-    <label><input type="checkbox" id="animation-reducedMotion"> Reduced motion</label>
-    <label class="intensity" for="animation-intensity">Intensity <output id="animation-intensity-value"></output></label>
-    <input type="range" id="animation-intensity" min="40" max="160" step="10">
-    <p class="soft">Try them on the board. They play in the 3D view.</p>
-    <div class="previews">
-      <button type="button" id="preview-great">Great move</button>
-      <button type="button" id="preview-brilliant">Brilliant move</button>
-    </div>
-    <footer><button type="button" class="primary" id="animation-close">Done</button></footer>
-  </dialog>
 </body>
 </html>

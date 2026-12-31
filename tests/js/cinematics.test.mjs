@@ -5,6 +5,7 @@ import { test } from "node:test";
 const BASE = "../../src/chess_analyzer/presentation/web/static/js";
 const { CinematicController } = await import(`${BASE}/cinematics/controller.js`);
 const { sequenceFor } = await import(`${BASE}/cinematics/sequences.js`);
+const { canPlayCinematics, canPlaySpecial } = await import(`${BASE}/cinematics/rules.js`);
 const { gestureFor } = await import(`${BASE}/cinematics/gestures.js`);
 const { cleanSettings, loadSettings, saveSettings } = await import(`${BASE}/cinematics/settings.js`);
 const { ARMIES } = await import(`${BASE}/battlefield/armies/index.js`);
@@ -12,13 +13,13 @@ const { TAGS } = await import(`${BASE}/score.js`);
 const { REST } = await import(`${BASE}/battlefield/renderers/three/miniature.js`);
 const { EFFECTS } = await import(`${BASE}/battlefield/renderers/three/effects.js`);
 
-const ON = { enabled: true, sound: true, camera: true, intensity: 1, reducedMotion: false };
+const ON = { enabled: true, great: true, brilliant: true, sound: true, camera: true, intensity: "medium", reducedMotion: false };
 const move = (classification, values = {}) => ({ classification, from: "g1", to: "f3", side: "white", type: "N", army: "rome", ...values });
 const length = (cues) => Math.max(...cues.map((cue) => cue.at + cue.length));
 const effects = (cues) => new Set(cues.map(({ effect }) => effect));
 
 /** A stage that only writes down what happens, and a clock moved by hand. */
-function setUp(settings = ON) {
+function setUp(state = { is3D: true, settings: ON }) {
   const log = [];
   const running = new Set();
   const stage = {
@@ -35,14 +36,14 @@ function setUp(settings = ON) {
   let next = null;
   const clock = { now: () => time, request: (callback) => { next = callback; return 1; }, cancel: () => { next = null; } };
   const changes = [];
-  const controller = new CinematicController({ settings: () => settings, clock, extras: { sound: stage.effects.sound }, onChange: (event) => changes.push(event?.classification ?? null) });
+  const controller = new CinematicController({ state: () => state, clock, extras: { sound: stage.effects.sound }, onChange: (event) => changes.push(event?.classification ?? null) });
   const advance = (seconds) => {
     time += seconds;
     const callback = next;
     next = null;
     callback?.();
   };
-  return { controller, stage, log, running, changes, advance };
+  return { controller, stage, log, running, changes, advance, state };
 }
 
 test("every verdict has a sequence, made of effects that exist", () => {
@@ -85,12 +86,13 @@ test("every soldier of every army has its own gesture, and fortresses light up i
 
 test("settings switch parts off", () => {
   const event = move("brilliant");
-  assert.deepEqual(sequenceFor(event, { ...ON, enabled: false }), []);
+  assert.deepEqual([...effects(sequenceFor(event, { ...ON, brilliant: false }))], ["move"]);
+  assert.ok(effects(sequenceFor(event, { ...ON, great: false })).has("shockwave"));
   assert.ok(!effects(sequenceFor(event, { ...ON, sound: false })).has("sound"));
   assert.ok(!effects(sequenceFor(event, { ...ON, camera: false })).has("camera"));
   assert.deepEqual([...effects(sequenceFor(event, { ...ON, reducedMotion: true }))], ["pulse", "sound"]);
   const particles = (intensity) => sequenceFor(event, { ...ON, intensity }).find(({ effect }) => effect === "particles").options.count;
-  assert.ok(particles(0.5) < particles(1) && particles(1) < particles(1.5));
+  assert.ok(particles("low") < particles("medium") && particles("medium") < particles("high"));
 });
 
 test("a cinematic runs to its end and leaves nothing behind", () => {
@@ -115,6 +117,29 @@ test("cancelling half-way puts everything back, once", () => {
   const before = log.length;
   advance(1);
   assert.equal(log.length, before);
+});
+
+test("cinematics play only in 3D and only when switched on", () => {
+  for (const state of [{ is3D: false, settings: ON }, { is3D: true, settings: { ...ON, enabled: false } }]) {
+    const { controller, stage, changes, log } = setUp(state);
+    controller.play(move("brilliant"), stage); // a stage that could show it
+    assert.equal(controller.playing, null);
+    assert.deepEqual([changes, log], [[], []]);
+    assert.equal(canPlayCinematics(state), false);
+    assert.equal(canPlaySpecial(state, "brilliant"), false);
+  }
+  const state = { is3D: true, settings: { ...ON, great: false } };
+  assert.deepEqual(["great", "brilliant", "best"].map((verdict) => canPlaySpecial(state, verdict)), [false, true, false]);
+});
+
+test("leaving 3D stops a cinematic at the next frame, whoever forgot to", () => {
+  const { controller, stage, running, advance, state } = setUp({ is3D: true, settings: ON });
+  controller.play(move("brilliant"), stage);
+  advance(1);
+  state.is3D = false;
+  advance(0.02);
+  assert.equal(controller.playing, null);
+  assert.equal(running.size, 0);
 });
 
 test("a new cinematic replaces the one that is playing", () => {
@@ -152,9 +177,10 @@ test("a stage without effects, such as the flat board, plays nothing", () => {
 test("settings are remembered, and damaged ones repaired", () => {
   const items = {};
   const storage = { getItem: (key) => items[key] ?? null, setItem: (key, value) => { items[key] = value; } };
-  saveSettings({ ...ON, sound: false, intensity: 0.7 }, storage);
-  assert.deepEqual(loadSettings(storage), { ...ON, sound: false, intensity: 0.7 });
-  assert.deepEqual(cleanSettings({ sound: "loud", intensity: 99 }), { ...ON, intensity: 1.6 });
+  saveSettings({ ...ON, sound: false, intensity: "low" }, storage);
+  assert.deepEqual(loadSettings(storage), { ...ON, sound: false, intensity: "low" });
+  assert.deepEqual(cleanSettings({ sound: "loud", intensity: "huge" }), ON);
+  assert.deepEqual(cleanSettings({ intensity: 1.6 }), { ...ON, intensity: "high" });
   items.animations = "{oops";
   assert.deepEqual(loadSettings(storage), ON);
 });

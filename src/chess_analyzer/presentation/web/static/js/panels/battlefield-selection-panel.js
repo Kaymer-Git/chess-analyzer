@@ -1,61 +1,52 @@
-// The menu for choosing a battlefield and armies. Changes only show in its own preview
-// until they are applied.
+// The section for choosing a battlefield and armies. Changes only show in its own preview
+// until they are applied. The preview is in 3D, also while the main board is in 2D.
 import { el } from "../dom.js";
-import { ARMIES, findArmy, pieceImage } from "./armies/index.js";
-import { Battlefield } from "./battlefield.js";
-import { ENVIRONMENTS, findEnvironment } from "./environments/index.js";
-import { PRESETS } from "./loadout.js";
-import { applyEnvironment } from "./renderers/flat-environment.js";
+import { ARMIES, findArmy, pieceImage } from "../battlefield/armies/index.js";
+import { Battlefield } from "../battlefield/battlefield.js";
+import { ENVIRONMENTS, findEnvironment } from "../battlefield/environments/index.js";
+import { PRESETS } from "../battlefield/loadout.js";
+import { applyEnvironment } from "../battlefield/renderers/flat-environment.js";
+import { ViewMode } from "../view-mode.js";
 
 const $ = (id) => document.getElementById(id);
-const viewInputs = () => document.querySelectorAll("input[name=battlefield-view]");
-const TABS = [
+const PARTS = ["environment", "white", "black"];
+const KINDS = [
   { id: "presets", label: "Matching sets", render: presetCards },
   { id: "environment", label: "Battlefield", render: environmentCards },
   { id: "white", label: "White army", render: (draft) => armyCards(draft, "white") },
   { id: "black", label: "Black army", render: (draft) => armyCards(draft, "black") },
 ];
 
-export class BattlefieldSelector {
-  /** `onApply` receives the new loadout. */
-  constructor(onApply) {
-    this.dialog = $("battlefield-dialog");
-    this.onApply = onApply;
-    this.tab = TABS[0];
-    $("battlefield-tabs").append(...TABS.map((tab) => {
-      const button = el("button", { type: "button", onclick: () => this.open(tab) }, tab.label);
-      button.dataset.tab = tab.id;
+export class BattlefieldSelectionPanel {
+  constructor({ loadout, viewMode }) {
+    Object.assign(this, { loadout, viewMode, draft: loadout.value, kind: KINDS[0] });
+    $("battlefield-kinds").append(...KINDS.map((kind) => {
+      const button = el("button", { type: "button", onclick: () => this.show(kind) }, kind.label);
+      button.dataset.kind = kind.id;
       return button;
     }));
-    for (const input of viewInputs()) input.addEventListener("change", () => this.change({ view: input.value }));
-    $("battlefield-cancel").addEventListener("click", () => this.dialog.close());
-    $("battlefield-apply").addEventListener("click", () => {
-      this.onApply(this.draft);
-      this.dialog.close();
-    });
-    this.dialog.addEventListener("click", (event) => {
-      if (event.target === this.dialog) this.dialog.close(); // outside the menu
-    });
+    $("battlefield-apply").addEventListener("click", () => loadout.change(pick(this.draft)));
+    $("battlefield-undo").addEventListener("click", () => this.change(pick(loadout.value)));
+    loadout.subscribe((value) => this.change(pick(value)));
+    viewMode.subscribe(() => this.update());
   }
 
   /** Previews are of the position that is on the board. */
-  show(loadout, scene) {
-    this.draft = { ...loadout };
-    this.preview ??= new Battlefield({ container: $("preview"), board: $("preview-board") }, this.draft,
-      { onFallback: () => { $("no-3d").hidden = false; } });
+  open(scene) {
+    if (!this.preview) {
+      this.preview = new Battlefield({ container: $("preview"), board: $("preview-board") }, this.draft,
+        { viewMode: new ViewMode(this.viewMode.unavailable ? "2d" : "3d") });
+      this.show(this.kind);
+    }
     this.preview.draw(scene);
-    for (const input of viewInputs()) input.checked = input.value === loadout.view;
-    this.change({});
-    this.open(this.tab);
-    this.dialog.showModal();
   }
 
-  open(tab) {
-    this.tab = tab;
-    for (const button of $("battlefield-tabs").children) {
-      button.setAttribute("aria-pressed", String(button.dataset.tab === tab.id));
+  show(kind) {
+    this.kind = kind;
+    for (const button of $("battlefield-kinds").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.kind === kind.id));
     }
-    const cards = tab.render(this.draft).map(({ label, note, picture, choice }) => {
+    const cards = kind.render(this.draft).map(({ label, note, picture, choice }) => {
       const card = el("button", { type: "button", className: "card" }, picture,
         el("strong", {}, label), el("span", { className: "soft" }, note));
       card.choice = choice;
@@ -64,25 +55,34 @@ export class BattlefieldSelector {
     });
     $("battlefield-cards").replaceChildren(...cards);
     $("battlefield-cards").scrollTop = 0;
-    this.markChosen();
+    this.update();
   }
 
   change(choice) {
     this.draft = { ...this.draft, ...choice };
-    this.preview.use(this.draft);
+    this.preview?.use(this.draft);
+    this.update();
+  }
+
+  update() {
     const { environment, white, black } = this.draft;
     const armies = white === black ? findArmy(white).name : `${findArmy(white).name} against ${findArmy(black).name}`;
     $("preview-caption").textContent = `${findEnvironment(environment).name}: ${armies}`;
-    this.markChosen();
-  }
-
-  markChosen() {
+    const applied = PARTS.every((part) => this.draft[part] === this.loadout.value[part]);
+    $("battlefield-apply").disabled = $("battlefield-undo").disabled = applied;
+    $("battlefield-apply").textContent = applied ? "Applied" : "Apply";
     for (const card of $("battlefield-cards").children) {
       const chosen = Object.entries(card.choice).every(([key, value]) => this.draft[key] === value);
       card.setAttribute("aria-pressed", String(chosen));
     }
+    $("battlefield-2d-note").hidden = this.viewMode.is3D;
+    $("battlefield-2d-note").textContent = this.viewMode.unavailable
+      ? "3D doesn't work in this browser. Your choice is shown on the 2D board."
+      : "The battlefield appears when you switch to 3D. Until then, the 2D board shows a flat version of your choice.";
   }
 }
+
+const pick = (loadout) => Object.fromEntries(PARTS.map((part) => [part, loadout[part]]));
 
 function presetCards() {
   return PRESETS.map((choice) => {

@@ -2,15 +2,19 @@
 // The address says which review is open, so refreshing and the back button work.
 import { fetchGames, fetchReview, streamAnalysis } from "./api.js";
 import { Battlefield } from "./battlefield/battlefield.js";
-import { loadLoadout, saveLoadout } from "./battlefield/loadout.js";
-import { BattlefieldSelector } from "./battlefield/selector.js";
+import { chosenLoadout } from "./battlefield/loadout.js";
 import { CinematicController } from "./cinematics/controller.js";
-import { SPECIAL } from "./cinematics/sequences.js";
-import { AnimationSettingsMenu } from "./cinematics/settings-menu.js";
+import { animationSettings } from "./cinematics/settings.js";
 import { sound } from "./cinematics/sound.js";
 import { renderGames, sideOf } from "./games.js";
 import { parseReviewLink, reviewLink } from "./links.js";
+import { AnimationSettingsPanel } from "./panels/animation-settings-panel.js";
+import { BattlefieldSelectionPanel } from "./panels/battlefield-selection-panel.js";
+import { SettingsPanel } from "./panels/settings-panel.js";
+import { Tabs } from "./panels/tabs.js";
+import { ViewModeToggle } from "./panels/view-mode-toggle.js";
 import { ReviewView } from "./review-view.js";
+import { loadViewMode } from "./view-mode.js";
 
 const STORAGE_KEY = "chesscom-username";
 const ANALYSING = "#analysing"; // the address until a new review is saved
@@ -20,17 +24,24 @@ let username = localStorage.getItem(STORAGE_KEY);
 let page = null; // the listed games, once loaded: { games, next_limit }
 let listRequest = new AbortController();
 let reviewRequest = new AbortController();
-const animationMenu = new AnimationSettingsMenu((verdict) => battlefield.preview(verdict));
+const viewMode = loadViewMode();
+const loadout = chosenLoadout();
+const animations = animationSettings();
 const cinematics = new CinematicController({
-  settings: () => animationMenu.settings,
+  state: () => ({ is3D: viewMode.is3D, settings: animations.value }),
   extras: { sound },
-  onChange: (event) => { $("skip").hidden = !SPECIAL.includes(event?.classification); },
+  onChange: () => animationPanel.update(),
 });
-const battlefield = new Battlefield({ container: $("battlefield"), board: $("board") }, loadLoadout(), { cinematics });
-const battlefieldSelector = new BattlefieldSelector((loadout) => {
-  battlefield.use(loadout);
-  saveLoadout(loadout);
+const battlefield = new Battlefield({ container: $("battlefield"), board: $("board") }, loadout.value, {
+  viewMode, cinematics, onDraw: () => { animationPanel.update(); updatePreview(); },
 });
+loadout.subscribe((value) => battlefield.use(value));
+
+const tabs = new Tabs($("tabs"));
+new ViewModeToggle($("view-mode"), viewMode);
+const battlefieldPanel = new BattlefieldSelectionPanel({ loadout, viewMode });
+const animationPanel = new AnimationSettingsPanel({ settings: animations, viewMode, battlefield, cinematics });
+new SettingsPanel({ loadout, animations, viewMode });
 const review = new ReviewView(battlefield);
 
 function show(step) {
@@ -38,6 +49,11 @@ function show(step) {
   for (const id of ["connect", "games", "review"]) $(id).hidden = id !== step;
   $("account").hidden = !username;
   $("account-name").textContent = username ?? "";
+}
+
+/** The preview shows the position on the board, while it can be seen. */
+function updatePreview() {
+  if (battlefield.scene && tabs.current === "battlefield-panel") battlefieldPanel.open(battlefield.scene);
 }
 
 function showError(step, error) {
@@ -132,6 +148,7 @@ function startReview() {
 
 async function analyse(game) {
   const signal = startReview();
+  tabs.open("analysis-panel");
   review.begin({ headers: game.headers, total: game.ply_count, flipped: playedBlack(game.headers) });
   try {
     for await (const event of streamAnalysis(game.pgn, signal)) {
@@ -156,6 +173,7 @@ async function analyse(game) {
 
 async function openReview({ id, ply }) {
   const signal = startReview();
+  tabs.open("analysis-panel");
   review.clear();
   try {
     const saved = await fetchReview(id, signal);
@@ -177,18 +195,17 @@ $("connect-form").addEventListener("submit", (event) => {
   connect();
 });
 $("disconnect").addEventListener("click", disconnect);
-$("choose-battlefield").addEventListener("click", () => {
-  cinematics.cancel();
-  battlefieldSelector.show(battlefield.loadout, battlefield.scene);
-});
-$("animation-settings").addEventListener("click", () => animationMenu.show());
-$("replay").addEventListener("click", () => battlefield.replay());
-$("skip").addEventListener("click", () => cinematics.cancel());
+tabs.onOpen(updatePreview);
 $("refresh").addEventListener("click", () => loadGames());
 $("more").addEventListener("click", () => loadGames(page.next_limit));
 document.addEventListener("keydown", (event) => {
-  if ($("review").hidden || document.querySelector("dialog[open]")) return;
-  if (event.key === "Escape") cinematics.cancel();
+  if ($("review").hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+  const action = {
+    Escape: () => cinematics.cancel(),
+    r: () => battlefield.replay(),
+    v: () => viewMode.set(viewMode.is3D ? "2d" : "3d"),
+  }[event.key];
+  if (action) action();
   else review.handleKey(event);
 });
 window.addEventListener("hashchange", route);

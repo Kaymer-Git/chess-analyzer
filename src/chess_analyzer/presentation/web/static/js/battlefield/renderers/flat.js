@@ -1,12 +1,9 @@
 // Draws the battlefield with HTML, CSS and SVG. Styles are in battlefield.css.
 import { el, svg } from "../../dom.js";
-import { SPECIAL } from "../../cinematics/sequences.js";
 import { badge } from "../../score.js";
 import { pieceImage } from "../armies/index.js";
 import { positionOf, squares } from "../scene.js";
 import { applyEnvironment, clearEnvironment } from "./flat-environment.js";
-
-const SPARKS = 10;
 
 export class FlatRenderer {
   /** `container` holds everything, `board` is the square element for the squares. */
@@ -41,7 +38,6 @@ export class FlatRenderer {
       if (targets.includes(name)) square.append(el("i", { className: piece ? "target capture" : "target" }));
       if (name === lastMove?.to && lastMove.tag) {
         square.append(badge(lastMove.tag));
-        if (lastMove.animate && SPECIAL.includes(lastMove.tag)) addCelebration(square, lastMove, flipped);
       }
       if (column === 0) square.append(el("small", { className: "rank" }, String(rank)));
       if (row === 7) square.append(el("small", { className: "file" }, file));
@@ -57,22 +53,6 @@ export class FlatRenderer {
     this.board.replaceChildren();
     this.container.classList.remove("tilted", "has-scenery");
     clearEnvironment(this.container);
-  }
-}
-
-/** The piece glides in, then the badge pops with a ripple, and sparks if brilliant. */
-function addCelebration(square, { from, to, tag }, flipped) {
-  const start = positionOf(from, flipped);
-  const end = positionOf(to, flipped);
-  square.classList.add("celebrate");
-  // Where the piece comes from, in squares.
-  square.style.setProperty("--from-x", start.column - end.column);
-  square.style.setProperty("--from-y", start.row - end.row);
-  square.append(el("i", { className: "ripple" }));
-  for (let i = 0; tag === "brilliant" && i < SPARKS; i++) {
-    const spark = el("i", { className: "spark" });
-    spark.style.setProperty("--angle", `${(360 / SPARKS) * i}deg`);
-    square.append(spark);
   }
 }
 

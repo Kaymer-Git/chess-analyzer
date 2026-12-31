@@ -13,6 +13,9 @@ Battlefield.draw ── event ── CinematicController ── cues ── effe
 
 - The verdict comes from the analysis. Nothing here decides whether a move is great or
   brilliant; see "How moves are judged" in the README and `[special_moves]` in `config.toml`.
+- `rules.js` says whether cinematics may play: only in 3D (`js/view-mode.js`), and only when
+  switched on. The controller checks it before and while playing, and the panel uses it to
+  disable its controls.
 - `controller.js` plays one cinematic at a time. It cancels it when another move is shown,
   and every effect puts back what it changed, whenever it ends.
 - `sequences.js` says what plays when, per verdict.

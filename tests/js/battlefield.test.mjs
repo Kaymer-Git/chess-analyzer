@@ -6,8 +6,14 @@ const BASE = "../../src/chess_analyzer/presentation/web/static/js/battlefield";
 const { ARMIES, findArmy, pieceImage } = await import(`${BASE}/armies/index.js`);
 const { ENVIRONMENTS } = await import(`${BASE}/environments/index.js`);
 const { DEFAULT_LOADOUT, PRESETS, loadLoadout, resolveTheme, saveLoadout } = await import(`${BASE}/loadout.js`);
+const { ViewMode, loadViewMode } = await import(`${BASE}/../view-mode.js`);
 const { createScene, positionOf, squares } = await import(`${BASE}/scene.js`);
 const { Battlefield } = await import(`${BASE}/battlefield.js`);
+
+// Colours are read from the style sheet, through a badge.
+const element = () => ({ style: {}, dataset: {}, classList: { add() {} }, append() {}, remove() {}, setAttribute() {} });
+globalThis.document = { createElement: element, body: element() };
+globalThis.getComputedStyle = () => ({ backgroundColor: "gold", color: "white" });
 
 const THEMED = ["medieval", "rome", "japan", "china", "egypt", "fantasy"];
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -68,7 +74,7 @@ test("every army has all pieces, and no two are the same", () => {
 
 test("the choice is remembered, and the parts are independent", () => {
   const storage = fakeStorage();
-  const mixed = { environment: "egypt", white: "rome", black: "japan", view: "tilted" };
+  const mixed = { environment: "egypt", white: "rome", black: "japan", tilted: true };
   saveLoadout(mixed, storage);
   assert.deepEqual(loadLoadout(storage), mixed);
   const { environment, armies, tilted } = resolveTheme(mixed);
@@ -88,8 +94,8 @@ test("a damaged or outdated choice falls back to the default", () => {
 
 test("choices saved before there was 3D still count", () => {
   const saved = (tilted) => fakeStorage(JSON.stringify({ environment: "rome", white: "rome", black: "egypt", tilted }));
-  assert.deepEqual(loadLoadout(saved(true)), { environment: "rome", white: "rome", black: "egypt", view: "tilted" });
-  assert.equal(loadLoadout(saved(false)).view, "3d");
+  assert.deepEqual(loadLoadout(saved(true)), { environment: "rome", white: "rome", black: "egypt", tilted: true });
+  assert.equal(loadLoadout(saved(false)).tilted, false);
 });
 
 test("matching sets use the same army on both sides", () => {
@@ -114,7 +120,6 @@ test("squares are listed as the player sees them", () => {
   }
 });
 
-const FLAT = { ...DEFAULT_LOADOUT, view: "flat" };
 function fakeRenderer(calls = []) {
   return { calls, setTheme: (theme) => calls.push(theme.environment.id), draw: (scene) => calls.push(scene), render() {}, dispose: () => calls.push("disposed") };
 }
@@ -122,11 +127,11 @@ function fakeRenderer(calls = []) {
 test("changing the look keeps what is on the board, and works with any renderer", () => {
   const renderer = fakeRenderer();
   const { calls } = renderer;
-  const cinematics = { settings: () => ({ enabled: true }), play() {}, cancel() {} };
-  const battlefield = new Battlefield({}, FLAT, { renderers: { flat: () => renderer }, cinematics });
+  const renderers = { "2d": () => function () { return renderer; } };
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { viewMode: new ViewMode("2d"), renderers });
   const scene = createScene({ fen: START, lastMove: "e2e4", animate: true });
   battlefield.draw(scene);
-  battlefield.use({ ...FLAT, environment: "rome" });
+  battlefield.use({ ...DEFAULT_LOADOUT, environment: "rome" });
   const [first, drawn, second, redrawn] = calls;
   assert.deepEqual([first, second], ["medieval", "rome"]);
   assert.equal(drawn, scene);
@@ -135,22 +140,77 @@ test("changing the look keeps what is on the board, and works with any renderer"
   assert.equal(battlefield.scene, scene);
 });
 
-test("without 3D the board is drawn flat, with everything on it", async (t) => {
+const switched = () => new Promise((resolve) => setTimeout(resolve));
+
+test("without 3D the board is drawn in 2D, with everything on it", async (t) => {
   t.mock.method(console, "warn", () => {});
   const flat = fakeRenderer();
-  const renderers = { flat: () => flat, "3d": async () => { throw new Error("no WebGL"); } };
-  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { renderers });
+  const viewMode = new ViewMode("3d");
+  const renderers = { "2d": () => function () { return flat; }, "3d": async () => { throw new Error("no WebGL"); } };
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { viewMode, renderers });
   battlefield.draw(createScene({ fen: START }));
-  await new Promise((resolve) => setTimeout(resolve));
-  assert.equal(battlefield.fallback, true);
+  await switched();
+  assert.equal(viewMode.mode, "2d");
+  viewMode.set("3d"); // can't
+  assert.equal(viewMode.is3D, false);
   assert.equal(Object.keys(flat.calls.at(-1).pieces).length, 32);
 });
 
 test("switching away while 3D is loading leaves only the last choice", async () => {
-  const [flat, solid] = [fakeRenderer(), fakeRenderer()];
-  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { renderers: { flat: () => flat, "3d": async () => solid } });
-  await battlefield.use(FLAT);
-  await new Promise((resolve) => setTimeout(resolve));
+  const flat = fakeRenderer();
+  let started = 0;
+  const viewMode = new ViewMode("3d");
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { viewMode, renderers: {
+    "2d": () => function () { return flat; },
+    "3d": async () => function () { started++; return fakeRenderer(); },
+  } });
+  viewMode.set("2d");
+  await switched();
   assert.equal(battlefield.renderer, flat);
-  assert.deepEqual(solid.calls, ["disposed"]);
+  assert.equal(started, 0);
+});
+
+test("a battlefield chosen while 3D is loading is the one that appears", async () => {
+  const solid = fakeRenderer();
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, {
+    viewMode: new ViewMode("3d"), renderers: { "3d": async () => function () { return solid; } },
+  });
+  battlefield.use({ ...DEFAULT_LOADOUT, environment: "rome" });
+  await switched();
+  assert.deepEqual(solid.calls, ["rome"]);
+});
+
+test("switching modes stops the cinematic and keeps the position, without replaying it", async () => {
+  const [flat, solid] = [fakeRenderer(), fakeRenderer()];
+  const viewMode = new ViewMode("3d");
+  const played = [];
+  const cinematics = { play: ({ classification }) => played.push(classification), cancel: () => played.push("cancelled") };
+  const renderers = { "2d": () => function () { return flat; }, "3d": async () => function () { return solid; } };
+  const battlefield = new Battlefield({}, DEFAULT_LOADOUT, { viewMode, cinematics, renderers });
+  await switched();
+  const scene = createScene({ fen: START, lastMove: "e2e1", tag: "great", animate: true });
+  battlefield.draw(scene);
+  assert.equal(played.at(-1), "great");
+  viewMode.set("2d");
+  assert.equal(played.at(-1), "cancelled");
+  assert.equal(solid.calls.at(-1), "disposed");
+  assert.deepEqual(flat.calls.at(-1), { ...scene, lastMove: { ...scene.lastMove, animate: false } });
+  viewMode.set("3d");
+  await switched();
+  assert.equal(played.filter((name) => name === "great").length, 1);
+});
+
+test("the view mode is saved, and taken over from earlier versions", () => {
+  const storage = (items) => ({ items, getItem: (key) => items[key] ?? null, setItem: (key, value) => { items[key] = value; } });
+  for (const [view, mode] of [["flat", "2d"], ["tilted", "2d"], ["3d", "3d"], [undefined, "3d"]]) {
+    assert.equal(loadViewMode(storage({ battlefield: JSON.stringify({ view }) })).mode, mode);
+  }
+  const saved = storage({});
+  const told = [];
+  const viewMode = loadViewMode(saved);
+  viewMode.subscribe(() => told.push(viewMode.mode));
+  viewMode.set("2d");
+  viewMode.set("2d");
+  assert.deepEqual(told, ["2d"]);
+  assert.equal(loadViewMode(saved).mode, "2d");
 });

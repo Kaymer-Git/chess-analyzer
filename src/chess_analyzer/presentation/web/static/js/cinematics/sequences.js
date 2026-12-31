@@ -2,8 +2,9 @@
 // seconds. To add an animation, add a cue or a sequence here. The effects are in the
 // renderer (effects.js) and in sound.js.
 import { gestureFor } from "./gestures.js";
+import { SPECIAL } from "./rules.js";
+import { INTENSITIES } from "./settings.js";
 
-export const SPECIAL = ["great", "brilliant"];
 const TRAVEL = 0.4; // seconds the piece takes to its square, before anything else
 const SILVER = "#e8f1ff";
 
@@ -59,12 +60,13 @@ const cue = (effect, at, length, options = {}) => ({ effect, at, length, options
  * The event is { classification, from, to, side, type, army }.
  */
 export function sequenceFor(event, settings) {
-  if (!settings.enabled) return [];
-  if (settings.reducedMotion) return withoutMotion(event, settings);
-  const cues = SEQUENCES[event.classification]?.(event) ?? [];
+  const { classification } = event;
+  const wanted = !SPECIAL.includes(classification) || settings[classification];
+  if (settings.reducedMotion) return wanted ? withoutMotion(event, settings) : [];
+  const cues = wanted ? SEQUENCES[classification](event) : []; // the piece still moves
   return [
     cue("move", 0, TRAVEL),
-    ...cues.map((item) => ({ ...item, at: item.at + TRAVEL, options: scaled(item, settings.intensity) })),
+    ...cues.map((item) => ({ ...item, at: item.at + TRAVEL, options: scaled(item, INTENSITIES[settings.intensity]) })),
   ].filter(({ effect }) => (effect !== "camera" || settings.camera) && (effect !== "sound" || settings.sound));
 }
 

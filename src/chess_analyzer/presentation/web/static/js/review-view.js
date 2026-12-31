@@ -117,7 +117,6 @@ export class ReviewView {
     }));
     $("board").setAttribute("aria-label", move ? `Position after ${move.played.san}` : "Starting position");
     renderVerdict($("verdict"), move);
-    $("replay").hidden = !move || !isSpecial(move);
     this.drawStatus();
   }
 

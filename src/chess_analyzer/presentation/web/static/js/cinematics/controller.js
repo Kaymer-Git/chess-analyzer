@@ -1,5 +1,6 @@
 // Plays cinematics, one at a time. It knows about time and cues, but not about chess, themes
 // or how anything is drawn: effects come from the stage (a renderer) and from `extras`.
+import { canPlayCinematics } from "./rules.js";
 import { sequenceFor } from "./sequences.js";
 
 const browserClock = {
@@ -10,19 +11,20 @@ const browserClock = {
 
 export class CinematicController {
   /**
-   * `settings` returns the player's settings. `extras` are effects that need no stage.
+   * `state` returns { is3D, settings }, which decide what may play. `extras` are effects that need no stage.
    * `onChange` is told whether something is playing.
    */
-  constructor({ settings, extras = {}, onChange = () => {}, clock = browserClock }) {
-    Object.assign(this, { settings, extras, onChange, clock });
+  constructor({ state, extras = {}, onChange = () => {}, clock = browserClock }) {
+    Object.assign(this, { state, extras, onChange, clock });
     this.playing = null;
   }
 
   /** The event is { classification, from, to, side, type, army, color, symbol }. */
   play(event, stage) {
     this.cancel();
-    if (!stage?.effects) return;
-    const cues = sequenceFor(event, this.settings()).map((cue) => ({ ...cue, state: "waiting" }));
+    const state = this.state();
+    if (!canPlayCinematics(state) || !stage?.effects) return;
+    const cues = sequenceFor(event, state.settings).map((cue) => ({ ...cue, state: "waiting" }));
     if (!cues.length) return;
     this.playing = { event, stage, cues, start: this.clock.now(), end: Math.max(...cues.map(({ at, length }) => at + length)) };
     this.onChange(event);
@@ -42,6 +44,7 @@ export class CinematicController {
   }
 
   tick() {
+    if (!canPlayCinematics(this.state())) return this.cancel(); // switched off meanwhile
     const { cues, event, stage, start, end } = this.playing;
     const time = this.clock.now() - start;
     try {

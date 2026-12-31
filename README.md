@@ -31,14 +31,21 @@ Then open <http://127.0.0.1:8000>.
 3. Step through with the arrow keys, or click the graph or move list. `F` flips
    the board, and the green arrow shows the engine's choice when a different move
    was played. The symbol on the board is the verdict on the move just made.
-   Great and brilliant moves play a cinematic. Moving on, **Skip** or Esc ends it, and
-   **Replay** shows it again. **Animations** has the settings: sound, camera, intensity,
-   reduced motion, or none at all.
-4. The board is a 3D battlefield. Drag to look around it, and double-click to go back.
-   **Battlefield**, below the board, changes the look: six historical and fantasy
-   battlefields, an army for each side, and a flat view. Pick a matching set or mix them. The
-   preview shows your current position, and nothing changes until you apply it. The
-   choice is remembered in your browser.
+   In 3D, great and brilliant moves also play a cinematic. Moving on or Esc ends it.
+4. **2D** and **3D** below the board switch the view. Drag the 3D board to look around it,
+   and double-click to go back.
+
+The tabs beside the board:
+
+- **Analysis**: graph, verdict and moves.
+- **Battlefields**: six historical and fantasy battlefields, and an army for each side.
+  Pick a matching set or mix them. The preview shows your current position in 3D, and
+  nothing changes until you apply it.
+- **Animations**: which cinematics play, their intensity, camera and sound, and a button to
+  replay the selected move's. These work in 3D only.
+- **Settings**: reduced motion, tilting the 2D board, keyboard shortcuts, reset.
+
+Everything you choose is saved in your browser.
 
 Finished reviews are saved in `~/.chess-analyzer/reviews.db` (`[storage]` in
 `config.toml`) and marked "Reviewed" in the list, so they reopen instantly. Going
@@ -136,6 +143,8 @@ src/chess_analyzer/
       static/       Page, styles and JavaScript modules (no build step)
         js/battlefield/  Board themes and drawing, see docs/battlefields.md
         js/cinematics/   Animations by verdict, see docs/cinematics.md
+        js/panels/       Tabs beside the board, and the 2D/3D switch
+        js/view-mode.js  Whether the board is in 2D or 3D
         vendor/          three.js, for 3D
 ```
 

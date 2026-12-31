@@ -19,7 +19,7 @@ loadout ──── theme ───┘
 | Battlefield | `battlefield.js` | Passes scenes and themes to a renderer |
 | Renderers | `renderers/three/` | Draws them in 3D with three.js. Loaded only when used |
 | | `renderers/flat.js` | Draws them with HTML, CSS and SVG. Also used if a browser has no WebGL |
-| Menu | `selector.js` | Choosing, with a preview |
+| Panel | `../panels/battlefield-selection-panel.js` | Choosing, with a preview |
 
 The scene doesn't know about themes, and renderers don't know about chess rules, the
 engine or the review. That is why changing the look can't disturb a game.
@@ -68,6 +68,7 @@ enough contrast, and that no two pieces are the same.
 | `textures.js` | Pictures painted on canvases, from the same configuration as the flat board |
 | `sculpt.js` | Merges simple shapes into one mesh |
 
+Whether 2D or 3D is used is decided in `js/view-mode.js` and nowhere else.
 Any other renderer needs `setTheme(theme)`, `draw(scene)`, `render()` and `dispose()`, and an
 entry in `RENDERERS` in `battlefield.js`.
 
