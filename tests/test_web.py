@@ -98,7 +98,8 @@ def test_lists_games_and_notes_reviewed_ones(store):
     def respond(request):
         if request.url.path.endswith("archives"):
             return httpx.Response(200, json={"archives": ["https://x/2026/12"]})
-        return httpx.Response(200, json={"games": [{"rules": "chess", "pgn": p} for p in pgns]})
+        listed = pgns if request.url.path.endswith("2026/12") else []
+        return httpx.Response(200, json={"games": [{"rules": "chess", "pgn": p} for p in listed]})
 
     config = AppConfig(chesscom=ChessComConfig(page_size=2, max_games=3))
     client = make_client(store, transport=httpx.MockTransport(respond), config=config)
