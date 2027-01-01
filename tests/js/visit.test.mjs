@@ -26,7 +26,7 @@ function setUp({ load } = {}) {
     dispose() { log.push("disposed"); }
   }
   const layer = {
-    visible: false, place() {}, remove() {}, drawn: async () => {},
+    visible: false, closeUp: ({ from }) => ({ square: from }), place() {}, remove() {}, drawn: async () => {},
     show(opacity) { this.visible = opacity > 0; },
     fade() { this.visible = false; },
     hide() { this.visible = false; },

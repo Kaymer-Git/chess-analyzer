@@ -83,7 +83,10 @@
 .board-row { position: relative; }
 .visit { position: absolute; z-index: 3; display: flex; pointer-events: none; }
 .visit.leaving { transition: opacity .35s ease-out; }
-.visit .board { margin: 0; }
+.visit .board { position: absolute; inset: 0; margin: 0; overflow: hidden; border-radius: inherit; }
+.visit { border-radius: 4px; }
+.has-scenery .visit { border-radius: 0; }
+.close-up { position: absolute; inset: 0; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); }
 /* It starts and ends with the flat board's tilt. --flat goes from 1 to 0 and back. */
 .tilted .visit .board { margin: 0; transform: perspective(1400px) rotateX(calc(24deg * var(--flat, 0))) scale(calc(1 - .05 * var(--flat, 0))); }
 .visit .loading::after { content: none; }

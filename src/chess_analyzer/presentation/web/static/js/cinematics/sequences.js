@@ -18,7 +18,7 @@ const REMARKS = {
   blunder: [cue("pulse", 0, 1.2, { beats: 2 }), cue("shockwave", 0, 0.9, { reach: 2.4 }), cue("shockwave", 0.2, 0.9, { reach: 1.7 })],
 };
 
-const PASSAGE = { arrive: 1.7, depart: 1.3 }; // seconds to 3D and back to 2D
+const PASSAGE = { arrive: 2.6, depart: 1.3 }; // seconds to 3D and back to 2D
 
 /** The cues of a cinematic in 3D, with the way there and back around them. */
 function asVisit(cues, { visit }) {

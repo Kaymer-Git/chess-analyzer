@@ -21,7 +21,7 @@ export class CinematicController {
 
   /**
    * The event is { classification, from, to, side, type, army, color, symbol }, and for a visit from
-   * 2D also { visit, covered }. `done` is called when it has ended, for whatever reason.
+   * 2D also { visit, covered, closeUp }. `done` is called when it has ended, for whatever reason.
    */
   play(event, stage, done = () => {}) {
     this.cancel();

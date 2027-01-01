@@ -27,6 +27,8 @@ export class ThreeRenderer {
   pieces = new Map(); // by square
   view = new View();
   above = 0; // from 0, the player's view, to 1, straight from above so that the board fills the picture
+  overhead = { zoom: 1, on: null }; // and then how close, around which square
+  unseen = false; // nothing is drawn while something else covers the board
   shot = null; // what a cinematic wants to look at: { on, near, elevation, distance, height, turn, follow }
 
   /** With `canZoom` the wheel, a pinch and `zoom` work; otherwise the board can only be turned. */
@@ -224,11 +226,13 @@ export class ThreeRenderer {
       if (follow) aim.lerp(piece.tip(), follow);
       target.lerp(aim, Math.min(1, near * 1.25));
     }
-    const { above } = this;
+    const { above, overhead } = this;
     target.multiplyScalar(1 - above);
+    // The square stays where it is in the picture, like when the flat board is enlarged around it.
+    if (overhead.on) target.addScaledVector(this.placeOf(overhead.on), (1 - 1 / overhead.zoom) * above);
     const elevation = lerp(lerp(view.elevation, shot.elevation ?? 0, near), OVERHEAD, above);
     const filling = 4 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const distance = lerp(lerp(view.distance, shot.distance ?? 0, near), filling, above);
+    const distance = lerp(lerp(view.distance, shot.distance ?? 0, near), filling / overhead.zoom, above);
     const angle = this.turn + shot.turn;
     this.camera.position.set(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation)).multiplyScalar(distance).add(target);
     this.camera.position.y = Math.max(this.camera.position.y, LOWEST);
@@ -250,7 +254,7 @@ export class ThreeRenderer {
     cancelAnimationFrame(this.refining);
     clearTimeout(this.waiting);
     this.pending = null;
-    if (!this.element.clientWidth || !this.world || !this.picture.size) return;
+    if (this.unseen || !this.element.clientWidth || !this.world || !this.picture.size) return;
     this.keepPace();
     const moving = this.view.advance(this.sinceLast());
     this.placeCamera();

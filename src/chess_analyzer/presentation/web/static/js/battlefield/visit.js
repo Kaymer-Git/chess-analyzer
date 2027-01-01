@@ -4,6 +4,7 @@
 // way there and back are effects of the cinematic itself (`arrive` and `depart`, see
 // renderers/three/passage.js), so they are skipped and cleaned up together with it.
 import { el } from "../dom.js";
+import { positionOf } from "./scene.js";
 
 const PATIENCE = 6; // seconds that a move waits for 3D to load. Later, it would only surprise.
 const FADE = 0.35; // seconds, when it is skipped. As in battlefield.css.
@@ -73,7 +74,8 @@ export class Visit {
     this.stage.draw({ ...scene, lastMove: scene.lastMove && { ...scene.lastMove, animate: false } });
     if (there) covered();
     this.active = true;
-    this.cinematics.play({ ...event, visit: there ? "stay" : "arrive", covered }, this.stage, () => this.end(covered));
+    const closeUp = there ? null : this.layer.closeUp(event, scene.flipped);
+    this.cinematics.play({ ...event, visit: there ? "stay" : "arrive", covered, closeUp }, this.stage, () => this.end(covered));
     if (!this.cinematics.playing) this.end(covered); // it was switched off
   }
 
@@ -118,6 +120,12 @@ function makeLayer(board) {
   const container = el("div", { className: "visit", hidden: true }, inner);
   container.setAttribute("aria-hidden", "true"); // the flat board says what is on it
   board.parentElement.append(container);
+  let copy = null;
+  const clear = () => {
+    copy?.remove();
+    copy = null;
+    inner.style.opacity = 1;
+  };
   const place = () => {
     const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = board;
     Object.assign(container.style, { left: `${offsetLeft}px`, top: `${offsetTop}px`, width: `${offsetWidth}px`, height: `${offsetHeight}px` });
@@ -126,11 +134,12 @@ function makeLayer(board) {
   following.observe(board);
   return {
     container, board: inner, place,
-    /** Also while it has only begun to fade out. */
+    /** Whether 3D can be seen, also while it has only begun to fade out. */
     get visible() {
-      return !container.hidden && Number(getComputedStyle(container).opacity) > 0.5;
+      return !container.hidden && getComputedStyle(container).opacity * getComputedStyle(inner).opacity > 0.5;
     },
     show(opacity) {
+      clear();
       container.hidden = false;
       container.classList.remove("leaving");
       container.style.opacity = opacity;
@@ -140,8 +149,29 @@ function makeLayer(board) {
       container.style.opacity = 0;
     },
     hide() {
+      clear();
       container.hidden = true;
       container.classList.remove("leaving");
+    },
+    /** A copy of the flat board under the 3D one, to be enlarged around the piece before it moves. */
+    closeUp({ from, to }, flipped) {
+      const square = from ?? to;
+      const squares = el("div", { className: "close-up" }, ...[...board.childNodes].map((node) => node.cloneNode(true)));
+      const [start, end] = [square, to].map((name) => squares.querySelector(`[data-square="${name}"]`));
+      // If the flat board shows the move already, it is taken back.
+      if (start !== end && !start.querySelector("img")) start.append(end.querySelector("img"));
+      const { column, row } = positionOf(square, flipped);
+      squares.style.transformOrigin = `${(column + 0.5) * 12.5}% ${(row + 0.5) * 12.5}%`;
+      copy = el("div", { className: "board" }, squares);
+      container.prepend(copy);
+      const own = copy;
+      return {
+        square,
+        zoom(factor) {
+          squares.style.transform = `scale(${factor})`;
+        },
+        remove: () => own.remove(),
+      };
     },
     /** Two frames later, whatever was asked for has been drawn. */
     drawn: () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),

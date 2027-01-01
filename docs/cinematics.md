@@ -80,6 +80,8 @@ A great or brilliant move on the 2D board plays in a 3D board that lies over it,
 - `sequences.js` puts the cue `arrive` before the cinematic and `depart` after it (`PASSAGE` has their
   lengths). Like all cues they can be skipped, and clean up after themselves.
 - `renderers/three/passage.js` is what they look like. Seen from straight above, the 3D board covers the
-  flat one exactly: it fades in, the pieces rise outwards from the move, and the camera comes down.
+  flat one exactly. So a copy of the flat board (`closeUp` in `visit.js`) zooms in on the piece that will
+  move, with the 3D camera zooming alike, and 3D fades in up close. Then the pieces rise outwards from
+  there, and the camera comes down and backs off. `CLOSE` is how far it zooms, `ARRIVE` when each part happens.
 - `canVisit` in `rules.js` says when this may happen: not with reduced motion, and not if
   "Switch to 3D for them" is off.
