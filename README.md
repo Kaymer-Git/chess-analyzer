@@ -32,6 +32,7 @@ Then open <http://127.0.0.1:8000>.
    the board, and the green arrow shows the engine's choice when a different move
    was played. The symbol on the board is the verdict on the move just made.
    In 3D the soldiers walk to their squares, and great and brilliant moves also play a cinematic. Moving on or Esc ends it.
+   From the 2D board, those moves turn to 3D for the cinematic and back again. **Animations** has a switch for it.
 4. **2D** and **3D** below the board switch the view. Drag the 3D board to look around it,
    and double-click to go back. Zoom with the wheel, a pinch, `+` and `-`, or the buttons.
    It goes towards the pointer. Shift-drag, right-drag or two fingers move over the board.
@@ -43,7 +44,7 @@ The tabs beside the board:
   Pick a matching set or mix them. The preview shows your current position in 3D, and
   nothing changes until you apply it.
 - **Animations**: which cinematics play, their intensity, camera and sound, and a button to
-  replay the selected move's. These work in 3D only.
+  replay the selected move's. They play in 3D, and from the 2D board if it may switch to 3D for them.
 - **Settings**: reduced motion, tilting the 2D board, keyboard shortcuts, reset.
 
 Everything you choose is saved in your browser.

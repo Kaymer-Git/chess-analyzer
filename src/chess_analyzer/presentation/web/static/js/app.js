@@ -4,6 +4,7 @@ import { fetchGames, fetchReview, streamAnalysis } from "./api.js";
 import { Battlefield } from "./battlefield/battlefield.js";
 import { chosenLoadout } from "./battlefield/loadout.js";
 import { CinematicController } from "./cinematics/controller.js";
+import { canVisit } from "./cinematics/rules.js";
 import { animationSettings } from "./cinematics/settings.js";
 import { sound } from "./cinematics/sound.js";
 import { renderGames, sideOf } from "./games.js";
@@ -29,14 +30,15 @@ const viewMode = loadViewMode();
 const loadout = chosenLoadout();
 const animations = animationSettings();
 const cinematics = new CinematicController({
-  state: () => ({ is3D: viewMode.is3D, settings: animations.value }),
+  state: () => ({ is3D: viewMode.is3D || battlefield.visiting, settings: animations.value }),
   extras: { sound },
   onChange: () => animationPanel.update(),
 });
 const battlefield = new Battlefield({ container: $("battlefield"), board: $("board"), canZoom: true }, loadout.value, {
-  viewMode, cinematics, onDraw: () => { animationPanel.update(); updatePreview(); },
+  viewMode, cinematics, canVisit: (tag) => canVisit({ settings: animations.value }, tag), onDraw: () => { animationPanel.update(); updatePreview(); },
 });
 loadout.subscribe((value) => battlefield.use(value));
+animations.subscribe(() => battlefield.prepareVisits());
 
 const tabs = new Tabs($("tabs"));
 new ViewModeToggle($("view-mode"), viewMode);

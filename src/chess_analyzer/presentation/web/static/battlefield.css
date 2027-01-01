@@ -79,6 +79,15 @@
   padding: 5px 12px; border-radius: 20px; background: rgb(20 17 14 / .72); color: #f3e9d8; font-size: 13px; pointer-events: none;
 }
 
+/* 3D over the flat board, for a great or brilliant move: see js/battlefield/visit.js. */
+.board-row { position: relative; }
+.visit { position: absolute; z-index: 3; display: flex; pointer-events: none; }
+.visit.leaving { transition: opacity .35s ease-out; }
+.visit .board { margin: 0; }
+/* It starts and ends with the flat board's tilt. --flat goes from 1 to 0 and back. */
+.tilted .visit .board { margin: 0; transform: perspective(1400px) rotateX(calc(24deg * var(--flat, 0))) scale(calc(1 - .05 * var(--flat, 0))); }
+.visit .loading::after { content: none; }
+
 /* Choosing a battlefield, in the side panel. */
 .battlefield-preview .battlefield { width: min(100%, 290px); margin: 0 auto; }
 .battlefield-preview .has-scenery { padding: 50px 22px 28px; margin: 0 auto; --horizon: 68px; }

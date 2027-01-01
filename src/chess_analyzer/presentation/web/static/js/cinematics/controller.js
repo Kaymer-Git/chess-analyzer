@@ -19,14 +19,17 @@ export class CinematicController {
     this.playing = null;
   }
 
-  /** The event is { classification, from, to, side, type, army, color, symbol }. */
-  play(event, stage) {
+  /**
+   * The event is { classification, from, to, side, type, army, color, symbol }, and for a visit from
+   * 2D also { visit, covered }. `done` is called when it has ended, for whatever reason.
+   */
+  play(event, stage, done = () => {}) {
     this.cancel();
     const state = this.state();
     if (!canPlayCinematics(state) || !stage?.effects) return;
     const cues = sequenceFor(event, state.settings).map((cue) => ({ ...cue, state: "waiting" }));
     if (!cues.length) return;
-    this.playing = { event, stage, cues, start: this.clock.now(), end: Math.max(...cues.map(({ at, length }) => at + length)) };
+    this.playing = { event, stage, cues, done, start: this.clock.now(), end: Math.max(...cues.map(({ at, length }) => at + length)) };
     this.onChange(event);
     this.tick();
   }
@@ -34,12 +37,13 @@ export class CinematicController {
   /** Stop at once, leaving the stage as if nothing had played. */
   cancel() {
     if (!this.playing) return;
-    const { cues, stage } = this.playing;
+    const { cues, stage, done } = this.playing;
     this.clock.cancel(this.frame);
     this.playing = null;
     // Backwards, so that each effect finds things as it left them.
     for (const cue of cues.reverse()) if (cue.state === "running") cue.handle.dispose();
     stage.render();
+    done();
     this.onChange(null);
   }
 

@@ -1,9 +1,9 @@
-// The section for animation settings. Everything in it works in 3D only.
+// The section for animation settings. They play in 3D, also when the 2D board turns to it.
 import { INTENSITIES } from "../cinematics/settings.js";
 import { SPECIAL, canPlayCinematics, canPlaySpecial } from "../cinematics/rules.js";
 
 const $ = (id) => document.getElementById(id);
-const SWITCHES = ["enabled", "great", "brilliant", "camera", "sound"];
+const SWITCHES = ["enabled", "great", "brilliant", "from2D", "camera", "sound"];
 
 export class AnimationSettingsPanel {
   /**
@@ -34,15 +34,18 @@ export class AnimationSettingsPanel {
 
   update() {
     const settings = this.settings.value;
-    const state = { is3D: this.viewMode.is3D, settings };
+    const { is3D, unavailable } = this.viewMode;
+    // From the 2D board they can be seen as well, if it may turn to 3D.
+    const state = { is3D: is3D || (!unavailable && settings.from2D && !settings.reducedMotion), settings };
     const playable = canPlayCinematics(state);
     const verdict = this.battlefield.scene?.lastMove?.tag;
 
     $("animation-2d-note").hidden = state.is3D;
     for (const name of SWITCHES) {
       $(`animation-${name}`).checked = settings[name];
-      $(`animation-${name}`).disabled = name === "enabled" ? !state.is3D : !playable;
+      $(`animation-${name}`).disabled = name === "enabled" || name === "from2D" ? unavailable || (name === "from2D" && !settings.enabled) : !playable;
     }
+    $("animation-from2D").disabled ||= settings.reducedMotion;
     $("animation-camera").disabled ||= settings.reducedMotion;
     for (const level of Object.keys(INTENSITIES)) {
       $(`intensity-${level}`).setAttribute("aria-pressed", String(level === settings.intensity));

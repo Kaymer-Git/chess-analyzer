@@ -13,6 +13,7 @@ import { World } from "./world.js";
 
 const FINE_MODELS_WITHIN = 7.5; // squares from the camera
 const APERTURE = { near: 0.045, zoomed: 0.022, far: 0.09 }; // width of the lens opening: in cinematics, zoomed in, over the board
+const OVERHEAD = Math.PI / 2 - 1e-3; // exactly above, the camera wouldn't know which way is up
 const LOWEST = 0.3; // squares above the board for the camera
 const STILL_AFTER = 0.14; // seconds without a change
 // Frames that take longer lower the resolution. If one picture of a photograph takes longer than
@@ -25,6 +26,7 @@ export class ThreeRenderer {
   effects = EFFECTS;
   pieces = new Map(); // by square
   view = new View();
+  above = 0; // from 0, the player's view, to 1, straight from above so that the board fills the picture
   shot = null; // what a cinematic wants to look at: { on, near, elevation, distance, height, turn, follow }
 
   /** With `canZoom` the wheel, a pinch and `zoom` work; otherwise the board can only be turned. */
@@ -222,15 +224,18 @@ export class ThreeRenderer {
       if (follow) aim.lerp(piece.tip(), follow);
       target.lerp(aim, Math.min(1, near * 1.25));
     }
-    const elevation = lerp(view.elevation, shot.elevation ?? 0, near);
-    const distance = lerp(view.distance, shot.distance ?? 0, near);
+    const { above } = this;
+    target.multiplyScalar(1 - above);
+    const elevation = lerp(lerp(view.elevation, shot.elevation ?? 0, near), OVERHEAD, above);
+    const filling = 4 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const distance = lerp(lerp(view.distance, shot.distance ?? 0, near), filling, above);
     const angle = this.turn + shot.turn;
     this.camera.position.set(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation)).multiplyScalar(distance).add(target);
     this.camera.position.y = Math.max(this.camera.position.y, LOWEST);
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld();
     for (const piece of this.pieces.values()) piece.showDetail(piece.position.distanceTo(this.camera.position) < FINE_MODELS_WITHIN);
-    this.picture.setLens({ focus: this.camera.position.distanceTo(target), aperture: lerp(lerp(APERTURE.far, APERTURE.zoomed, view.closeness), APERTURE.near, near) }, this.world.light.exposure);
+    this.picture.setLens({ focus: this.camera.position.distanceTo(target), aperture: lerp(lerp(APERTURE.far, APERTURE.zoomed, view.closeness), APERTURE.near, near) * (1 - above) }, this.world.light.exposure);
   }
 
   /** Drawing happens once per frame at most, and only if something changed. */
@@ -253,6 +258,14 @@ export class ThreeRenderer {
     this.picture.show(this.overlay, this.camera);
     if (moving) this.render();
     else if (!this.modest) this.waiting = setTimeout(() => this.refine(), STILL_AFTER * 1000);
+  }
+
+  /** Keep the last picture, and draw nothing until asked again. */
+  hold() {
+    cancelAnimationFrame(this.pending);
+    cancelAnimationFrame(this.refining);
+    clearTimeout(this.waiting);
+    this.pending = null;
   }
 
   /** Seconds since the last frame, or one frame's worth after a pause. */

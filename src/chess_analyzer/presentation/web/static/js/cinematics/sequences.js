@@ -18,6 +18,19 @@ const REMARKS = {
   blunder: [cue("pulse", 0, 1.2, { beats: 2 }), cue("shockwave", 0, 0.9, { reach: 2.4 }), cue("shockwave", 0.2, 0.9, { reach: 1.7 })],
 };
 
+const PASSAGE = { arrive: 1.7, depart: 1.3 }; // seconds to 3D and back to 2D
+
+/** The cues of a cinematic in 3D, with the way there and back around them. */
+function asVisit(cues, { visit }) {
+  const before = visit === "arrive" ? PASSAGE.arrive : 0; // otherwise the board is in 3D already
+  const end = before + Math.max(...cues.map(({ at, length }) => at + length));
+  return [
+    ...(before ? [cue("arrive", 0, before)] : []),
+    ...cues.map((item) => ({ ...item, at: item.at + before })),
+    cue("depart", end, PASSAGE.depart),
+  ];
+}
+
 /**
  * The cues for a move, with the player's settings applied. The event is
  * { classification, from, to, side, type, army }. The controller asks only in 3D.
@@ -27,10 +40,11 @@ export function sequenceFor(event, settings) {
   if (settings.reducedMotion) return cinematic ? withoutMotion(cinematic, settings) : [];
   const cues = cinematic ? cuesOf(cinematic, event) : REMARKS[event.classification] ?? []; // else the piece still moves
   const travel = travelTime(event); // before anything else
-  return [
+  const all = [
     ...(travel ? [cue("move", 0, travel)] : []),
     ...cues.map((item) => ({ ...item, at: item.at + travel, options: scaled(item, INTENSITIES[settings.intensity]) })),
   ].filter(({ effect }) => (effect !== "camera" || settings.camera) && (effect !== "sound" || settings.sound));
+  return event.visit && all.length ? asVisit(all, event) : all;
 }
 
 /** Nothing moves or flashes: a soft light on the square, and the piece's sound. */

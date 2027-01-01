@@ -69,3 +69,17 @@ in their way. Fortresses and the classic pieces have no legs, so they are moved.
 The camera goes round or over pieces that would block a close-up (`clearView` in `shots.js`).
 
 `strength`, `count`, the camera's `near` and the light follow the intensity setting.
+
+## From the 2D board
+
+A great or brilliant move on the 2D board plays in a 3D board that lies over it, then goes back.
+
+- `battlefield/visit.js` owns that 3D board. It is loaded and drawn once, unseen, shortly after a
+  position is shown, so that the move doesn't have to wait. If 3D isn't ready yet, the move is shown in
+  2D at once and the cinematic follows, unless the player has moved on.
+- `sequences.js` puts the cue `arrive` before the cinematic and `depart` after it (`PASSAGE` has their
+  lengths). Like all cues they can be skipped, and clean up after themselves.
+- `renderers/three/passage.js` is what they look like. Seen from straight above, the 3D board covers the
+  flat one exactly: it fades in, the pieces rise outwards from the move, and the camera comes down.
+- `canVisit` in `rules.js` says when this may happen: not with reduced motion, and not if
+  "Switch to 3D for them" is off.

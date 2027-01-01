@@ -5,7 +5,7 @@ import { test } from "node:test";
 const BASE = "../../src/chess_analyzer/presentation/web/static/js";
 const { CinematicController } = await import(`${BASE}/cinematics/controller.js`);
 const { sequenceFor } = await import(`${BASE}/cinematics/sequences.js`);
-const { canPlayCinematics, canPlaySpecial } = await import(`${BASE}/cinematics/rules.js`);
+const { canPlayCinematics, canPlaySpecial, canVisit } = await import(`${BASE}/cinematics/rules.js`);
 const { travelTime } = await import(`${BASE}/cinematics/travel.js`);
 const { PIECES, cinematicFor, framesOf } = await import(`${BASE}/cinematics/registry.js`);
 const { INSTRUMENTS } = await import(`${BASE}/cinematics/instruments.js`);
@@ -17,7 +17,7 @@ const { TAGS } = await import(`${BASE}/score.js`);
 const { REST } = await import(`${BASE}/battlefield/renderers/three/miniature.js`);
 const { EFFECTS } = await import(`${BASE}/battlefield/renderers/three/effects.js`);
 
-const ON = { enabled: true, great: true, brilliant: true, sound: true, camera: true, intensity: "medium", reducedMotion: false };
+const ON = { enabled: true, great: true, brilliant: true, from2D: true, sound: true, camera: true, intensity: "medium", reducedMotion: false };
 const move = (classification, values = {}) => ({ classification, from: "g1", to: "f3", side: "white", type: "N", army: "rome", ...values });
 const length = (cues) => Math.max(...cues.map((cue) => cue.at + cue.length));
 const effects = (cues) => new Set(cues.map(({ effect }) => effect));
@@ -225,4 +225,35 @@ test("settings are remembered, and damaged ones repaired", () => {
   assert.deepEqual(cleanSettings({ intensity: 1.6 }), { ...ON, intensity: "high" });
   items.animations = "{oops";
   assert.deepEqual(loadSettings(storage), ON);
+});
+
+test("the 2D board turns to 3D only if that is wanted, and not with reduced motion", () => {
+  const visits = (values, verdict = "great") => canVisit({ settings: { ...ON, ...values } }, verdict);
+  assert.ok(visits({}) && visits({}, "brilliant"));
+  assert.ok(!visits({}, "best"));
+  for (const values of [{ from2D: false }, { reducedMotion: true }, { enabled: false }, { great: false }]) assert.ok(!visits(values));
+});
+
+test("a visit from 2D has a way there and back around the whole cinematic", () => {
+  const plain = sequenceFor(move("brilliant"), ON);
+  const visit = sequenceFor(move("brilliant", { visit: "arrive" }), ON);
+  const [arrive, depart] = [visit[0], visit.at(-1)];
+  assert.deepEqual([arrive.effect, depart.effect], ["arrive", "depart"]);
+  const inside = visit.slice(1, -1);
+  assert.deepEqual(inside.map(({ at }) => at), plain.map(({ at }) => at + arrive.length));
+  assert.equal(depart.at, arrive.length + length(plain));
+  assert.ok(!effects(sequenceFor(move("brilliant", { visit: "stay" }), ON)).has("arrive"));
+  for (const { effect } of [arrive, depart]) assert.ok(EFFECTS[effect]);
+});
+
+test("whoever started a cinematic is told when it ends, once", () => {
+  const { controller, stage, advance } = setUp();
+  let ended = 0;
+  controller.play(move("great"), stage, () => ended++);
+  controller.cancel();
+  controller.cancel();
+  assert.equal(ended, 1);
+  controller.play(move("great"), stage, () => ended++);
+  advance(60);
+  assert.equal(ended, 2);
 });

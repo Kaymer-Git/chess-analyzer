@@ -10,7 +10,7 @@ const prefersReducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-mot
 
 /** Reduced motion follows the device until the player decides otherwise. */
 export const defaultSettings = () => ({
-  enabled: true, great: true, brilliant: true, intensity: "medium", camera: true, sound: true,
+  enabled: true, great: true, brilliant: true, from2D: true, intensity: "medium", camera: true, sound: true,
   reducedMotion: prefersReducedMotion(),
 });
 
